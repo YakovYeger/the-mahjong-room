@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useAccessibility } from '../../../src/accessibility/provider';
 import { useFollowedHand } from '../../../src/coach/use-followed-hand';
 import { reviewCharlestonPasses, type CharlestonExchange } from '../../../src/game/charleston-review';
+import { explainCharlestonReceipt, previewCharlestonPass } from '../../../src/game/charleston-feedback';
 import { challengeOpening, challengeProgress, passChallengeTiles } from '../../../src/game/charleston-challenge';
 import { getCardProvider } from '../../../src/game/cards';
 import { charlestonShuffleCardId, charlestonShuffleDirections, dealCharlestonShuffle, exchangeCharlestonTiles } from '../../../src/game/charleston-shuffle';
@@ -78,7 +79,13 @@ export function CharlestonShuffle({ practice }: { practice: boolean }) {
   const target = followed ?? progress[0]?.hand ?? hands.get(openingBest.handId)!;
   const targetMatches = new Set(practice ? [] : arrangeHand(rack, noExposures, target).matchingTileIds);
   const fit = targetFit(rack, target);
-  const keptFit = selected.length ? targetFit(rack.filter(tile => !selected.includes(tile.id)), target) : null;
+  const preview = selected.length ? previewCharlestonPass(rack, selected, target) : null;
+  const keptFit = preview?.keptFit ?? null;
+  const receiptPlans = progress.length ? progress.map(choice => ({ label: choice.label, hand: choice.hand })) : [{ label: target.name, hand: target }];
+  const receiptFeedback = receipt ? receiptPlans.map(plan => ({
+    ...explainCharlestonReceipt(rack, receipt, plan.hand), label: plan.label, hand: plan.hand,
+  })).sort((a, b) => b.newGroups.length - a.newGroups.length || (b.after - b.before) - (a.after - a.before)
+    || Number(b.hand.id === target.id) - Number(a.hand.id === target.id))[0] : undefined;
   const tilesById = new Map(rack.map(tile => [tile.id, tile]));
   const orderedRack = normalizeTileOrder(rackOrder, rack).map(id => tilesById.get(id)!);
   const receivedOrder = new Map(received.map((tile, index) => [tile.id, index]));
@@ -207,10 +214,15 @@ export function CharlestonShuffle({ practice }: { practice: boolean }) {
           aria-hidden="true">{reached ? '✦' : '↺'}</span>}
 
         <h2 id="shuffle-stage" ref={headingRef} tabIndex={-1} aria-describedby="shuffle-instruction">{heading}</h2>
-        <p id="shuffle-instruction" className={!practice && !review && !revealing ? 'shuffle-sr-only' : undefined}>{review ? (practice ? `Best 2025 Card fit went from ${openingFit} to ${finalFit} of 14 tiles.`
+        <p id="shuffle-instruction" aria-live={!review && !revealing ? 'polite' : undefined} data-cost={!practice && preview && preview.lostFit > 0 || undefined}>{review ? (practice ? `Best 2025 Card fit went from ${openingFit} to ${finalFit} of 14 tiles.`
           : 'Replay the across pass to try a different plan with the same incoming tiles.') : revealing
           ? `You received ${received.map(tileLabel).join(', ')}.`
-          : practice ? 'Pick three to pass. Jokers stay in your rack.' : 'Choose three tiles to pass.'}</p>
+          : practice ? 'Pick three to pass. Jokers stay in your rack.'
+            : preview ? preview.lostGroups
+              ? `This breaks ${preview.lostGroups === 1 ? 'a group' : `${preview.lostGroups} groups`} · keeps ${preview.keptFit}/14`
+              : preview.lostFit ? `Keeps ${preview.keptFit}/14 · ${preview.lostFit} matching ${preview.lostFit === 1 ? 'tile goes' : 'tiles go'}`
+                : `Keeps all ${preview.keptFit} matching tiles`
+              : pass === 1 ? 'Pick the line you want to protect.' : 'Tap a hand, then pass three tiles you can spare.'}</p>
       </div>
       {review && practice && <div className="shuffle-score" data-improved={improvement > 0 || undefined}>
         <div className="shuffle-score-heading"><strong>{improvement > 0 ? 'Stronger rack' : 'Best fit'}</strong>
@@ -219,7 +231,7 @@ export function CharlestonShuffle({ practice }: { practice: boolean }) {
         <div className="shuffle-score-track" aria-hidden="true" style={{ '--fit': finalFit / 14 } as CSSProperties}><i /></div>
         {improvement > 0 && <div className="shuffle-score-sparks" aria-hidden="true"><span>✦</span><span>✧</span><span>✦</span></div>}
       </div>}
-      {!practice && <ChallengeGoal progress={progress} targetId={target.id} onPick={follow} turningPoint={!review && pass === 1}
+      {!practice && <ChallengeGoal progress={progress} targetId={target.id} onPick={follow}
         review={review} disabled={!ready || dragging} acrossNote={reviewedPlan && acrossFit > 0
           ? acrossLoss
             ? `You sent away ${acrossLoss} matching ${acrossLoss === 1 ? 'tile' : 'tiles'} for ${reviewedPlan.line} on the across pass. Try protecting that line on replay.`
@@ -257,12 +269,28 @@ export function CharlestonShuffle({ practice }: { practice: boolean }) {
             </div>}
           </div>
         </div>
+        {receiptFeedback && <div className="shuffle-coach-feedback" role="status" data-positive={receiptFeedback.newGroups.length > 0 || undefined}>
+          <strong>{receiptFeedback.newGroups.length
+            ? `${receiptFeedback.newGroups.length} ${receiptFeedback.newGroups.length === 1 ? 'group' : 'groups'} complete`
+            : 'Pass recap'} · {receiptFeedback.label}</strong>
+          <span>{receiptFeedback.newGroups.length
+            ? `You made a ${receiptFeedback.newGroups.join(' and a ')}.`
+            : receiptFeedback.gained
+              ? `${receiptFeedback.gained} incoming ${receiptFeedback.gained === 1 ? 'tile fits' : 'tiles fit'} this line.`
+              : 'This line gained no matches from the incoming tiles.'} Fit went from {receiptFeedback.before}/14 to {receiptFeedback.after}/14.</span>
+          {!practice && receiptFeedback.hand.id !== target.id && receiptFeedback.after > receiptFeedback.before &&
+            <Button variant="ghost" onClick={() => follow(receiptFeedback.hand.id)}>Follow {receiptFeedback.label}</Button>}
+        </div>}
         <div className="shuffle-rack-heading">
           <div><h3>Your rack</h3>{!revealing && <span role="status">{ready ? `${selected.length} of 3 selected` : 'Dealing your rack…'}</span>}</div>
           <div className="rack-icon-actions shuffle-rack-tools">
             <ViewCardButton buttonRef={cardButtonRef} open={cardOpen} onClick={() => setCardOpen(true)} />
             <OrganizeRackButton disabled={!ready || dragging} label={followed ? `Organize rack by ${followed.name}` : undefined} onClick={() => arrangeRack(followed)} />
             <CardCompanion compact key={storageKey} cardId={charlestonShuffleCardId} rack={orderedRack} exposures={noExposures}
+              drawer={{ className: 'charleston-dialog', suggestedHandId: target.id,
+                cardDescription: practice ? 'Pick a line to follow. The number beside it shows how many tiles fit your rack.'
+                  : 'The count shows tiles that fit. Pick a line to mark them on your rack.',
+                planDescription: 'Open Check fit to see the pattern, your matching tiles, and what is still missing.' }}
               storageKey={storageKey} candidates={ranked} open={cardOpen} cardButtonRef={cardButtonRef} onOpenChange={setCardOpen}
               onArrange={ids => { setRackOrder(ids); setNotice('Rack arranged by your followed hand. Unmatched tiles are at the end.'); }} />
           </div>
@@ -324,7 +352,6 @@ export function CharlestonShuffle({ practice }: { practice: boolean }) {
           <CardTargetPattern hand={target} showSuits />
         </details>
         <Button variant="outline" onClick={autoSetHand} disabled={!ready || dragging}>Auto set hand</Button>
-        {keptFit !== null && <p role="status"><strong>{keptFit}/14</strong> would still fit {target.name} after this pass.</p>}
       </div>}
         <span className="shuffle-sr-only" role="status">{notice}</span>
       </>}
