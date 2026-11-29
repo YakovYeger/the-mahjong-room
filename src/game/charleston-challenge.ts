@@ -7,7 +7,7 @@ import type { Tile } from './types';
 const card = getCardProvider(charlestonShuffleCardId);
 const featured = [
   { label: 'Build the run', line: 'Consecutive Run · 8', id: 'photo-2025-26:flower-any:2/bamboo-6:1/bamboo-7:2/bamboo-8:3/dots-6:1/dots-7:2/dots-8:3' },
-  { label: 'Keep odds and winds', line: '13579 · 7', id: 'photo-2025-33:bamboo-1:2/bamboo-3:3/wind-north:1/wind-east:1/wind-west:1/wind-south:1/dots-3:3/dots-5:2' },
+  { label: 'Odds & winds', line: '13579 · 7', id: 'photo-2025-33:bamboo-1:2/bamboo-3:3/wind-north:1/wind-east:1/wind-west:1/wind-south:1/dots-3:3/dots-5:2' },
 ].map(({ id, ...choice }) => {
   const hand = card.getHands().find(item => item.id === id);
   if (!hand) throw new Error(`Missing Charleston challenge pattern: ${id}`);
