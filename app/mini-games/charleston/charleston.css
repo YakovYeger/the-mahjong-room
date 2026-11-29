@@ -224,3 +224,125 @@
   from { transform: scale(.55) rotate(-12deg); }
   to { transform: none; }
 }
+
+.charleston-nav .charleston-guide-trigger {
+  min-height: 44px;
+  padding-inline: 8px;
+  border-color: #d9ab5eaa;
+  border-radius: 13px;
+  color: #fff6df;
+  background: #062824ea;
+  box-shadow: 0 3px 0 #03140f, inset 0 1px #ffffff22;
+  font-size: .875rem;
+  font-weight: 800;
+}
+.charleston-nav .charleston-guide-trigger:hover { background: #134b3c; }
+#shuffle-instruction[data-cost] { color: #ffe2a2; font-weight: 750; }
+
+.shuffle-coach-feedback {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 3px 8px;
+  max-width: 450px;
+  margin: 7px auto 4px;
+  padding: 7px 9px;
+  border: 1px solid #9bbba388;
+  border-radius: 9px;
+  background: #082b24;
+  color: #fff4dc;
+  font-size: .875rem;
+  line-height: 1.35;
+}
+.shuffle-coach-feedback[data-positive] {
+  border-color: #ffdc8b;
+  background: linear-gradient(130deg,#295e3b,#0c3025);
+}
+.shuffle-coach-feedback strong { color: #ffe2a2; }
+.shuffle-coach-feedback span { grid-column: 1 / -1; }
+.shuffle-coach-feedback .ui-button { grid-column: 1 / -1; justify-self: start; min-height: 44px; border-color: #e6bd6d; color: #fff1c7; }
+.shuffle-coach-feedback .ui-button:hover { background: #ffe3a1; color: #321d11; }
+
+.ui-dialog.charleston-dialog {
+  border: 2px solid #dab56c;
+  border-radius: 20px;
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: 0 5px 0 #67461c, 0 18px 65px #001d17b8;
+}
+.ui-dialog.charleston-guide-dialog {
+  position: fixed;
+  z-index: 95;
+  top: 50%;
+  left: 50%;
+  width: min(calc(100% - 26px), 470px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 14px;
+  transform: translate(-50%, -50%);
+}
+.charleston-dialog > header {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -8px -8px 12px;
+  padding: 9px 9px 11px;
+  border-bottom: 1px solid #d9b672;
+  border-radius: 12px 12px 0 0;
+  background: linear-gradient(135deg,#195746,#082e26);
+  color: #fff5d7;
+}
+.charleston-dialog > header .kicker { color: #ffe2a2; }
+.charleston-dialog > header h2 { color: #fff5d7; font: 800 1.5rem/1.1 Georgia,serif; }
+.ui-dialog.charleston-dialog > header p:not(.kicker) { margin: 5px 0 0; color: #e6f4e8; font-size: .875rem; line-height: 1.35; }
+.charleston-dialog > header button {
+  display: grid;
+  min-width: 44px;
+  min-height: 44px;
+  place-items: center;
+  align-self: start;
+  border: 1px solid #d9b672;
+  border-radius: 9px;
+  background: #0c362b;
+  color: #fff5d7;
+  font-size: 1.6rem;
+  line-height: 1;
+}
+.charleston-dialog .companion-card-legend { color: #fff5d7; }
+.charleston-guide-steps { display: grid; gap: 9px; list-style: none; counter-reset: charleston-guide; margin: 0 0 15px; padding: 0; }
+.charleston-guide-steps li { position: relative; padding: 9px 9px 9px 46px; border: 1px solid #ccb47e; border-radius: 10px; counter-increment: charleston-guide; }
+.charleston-guide-steps li::before {
+  content: counter(charleston-guide);
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  border: 1px solid #a06e2e;
+  border-radius: 50%;
+  background: linear-gradient(#ffefae,#e7ad50);
+  color: #472b15;
+  font-weight: 800;
+}
+.charleston-guide-steps strong { font: 750 1.05rem Georgia,serif; }
+.charleston-guide-steps p { margin: 3px 0 0; line-height: 1.4; font-size: .94rem; }
+.charleston-dialog .charleston-confirm {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #ffecaa;
+  border-bottom: 5px solid #9e5b22;
+  border-radius: 11px;
+  background: linear-gradient(#fff0b0,#e9a833);
+  color: #321d11;
+  font-size: 1rem;
+  font-weight: 850;
+}
+.shuffle-result-seal[data-reached] { box-shadow: 0 4px 0 #052017, 0 0 28px #e7b955a8, 0 0 0 5px #e4b65d28; }
+@media (prefers-reduced-motion: no-preference) {
+  .shuffle-coach-feedback[data-positive] { animation: charleston-receipt-glow .55s ease-out both; }
+}
+@keyframes charleston-receipt-glow {
+  from { box-shadow: 0 0 0 4px #ffdf8980; }
+  to { box-shadow: 0 0 0 0 #ffdf8900; }
+}

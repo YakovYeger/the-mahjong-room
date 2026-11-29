@@ -1,3 +1,4 @@
+import { CharlestonGuide } from './charleston-guide';
 import { CharlestonShuffle } from './charleston-shuffle';
 import '../mini-games.css';
 import './charleston.css';
@@ -14,6 +15,7 @@ export default async function CharlestonPage({ searchParams }: { searchParams: P
       <header className="charleston-header">
         <nav className="charleston-nav" aria-label="Game navigation">
           <a href="/mini-games">Mini-games</a>
+          <CharlestonGuide practice={practice} />
           <a href={practice ? '/mini-games/charleston' : '/mini-games/charleston?mode=practice'}>{practice ? 'Challenge' : 'Free play'}</a>
         </nav>
         <h1 className="charleston-wordmark">Charleston <em>Shuffle</em></h1>

@@ -4,11 +4,10 @@ import { Button } from '../../../src/ui/button';
 
 type Progress = ReturnType<typeof challengeProgress>;
 
-export function ChallengeGoal({ progress, targetId, onPick, turningPoint, review, disabled, acrossNote }: {
+export function ChallengeGoal({ progress, targetId, onPick, review, disabled, acrossNote }: {
   progress: Progress;
   targetId: string;
   onPick: (id: string) => void;
-  turningPoint: boolean;
   review: boolean;
   disabled: boolean;
   acrossNote?: string;
@@ -21,7 +20,6 @@ export function ChallengeGoal({ progress, targetId, onPick, turningPoint, review
         ? <><strong>{winner.label}</strong> reached the goal with {winner.fit}/14 tiles and {winner.groups} complete groups.</>
         : <>Match <strong>{challengeGoal.fit} tiles</strong> and complete <strong>{challengeGoal.groups} groups</strong> on one line.</>}</p>
     </div>
-    {turningPoint && <p className="shuffle-turning-point"><strong>Stay or switch?</strong> The 3 Bam can finish a pung and the 5 Dot can finish a pair for odds and winds.</p>}
     <div className="shuffle-goal-choices" aria-label="Featured card lines">
       {progress.map(choice => {
         const metrics = <>
