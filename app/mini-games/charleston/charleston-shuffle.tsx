@@ -7,6 +7,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useAccessibility } from '../../../src/accessibility/provider';
 import { useFollowedHand } from '../../../src/coach/use-followed-hand';
 import { reviewCharlestonPasses, type CharlestonExchange } from '../../../src/game/charleston-review';
+import { challengeOpening, challengeProgress, passChallengeTiles } from '../../../src/game/charleston-challenge';
 import { getCardProvider } from '../../../src/game/cards';
 import { charlestonShuffleCardId, charlestonShuffleDirections, dealCharlestonShuffle, exchangeCharlestonTiles } from '../../../src/game/charleston-shuffle';
 import { organizeRack } from '../../../src/game/rack-order';
@@ -21,6 +22,7 @@ import { ViewCardButton } from '../../../src/table/rack-turn-tools';
 import { TileFace } from '../../../src/table/tile-face';
 import { CardTargetPattern } from '../../../src/table/training-card-line';
 import { Button } from '../../../src/ui/button';
+import { ChallengeGoal } from './challenge-goal';
 import { CharlestonPassReview } from './charleston-pass-review';
 
 const openingSeed = 2026;
@@ -35,10 +37,16 @@ function targetFit(rack: Tile[], hand: HandDefinition) {
   return arrangeHand(rack, noExposures, hand).matchingTileIds.length;
 }
 
-export function CharlestonShuffle() {
+function startRound(practice: boolean, seed: number) {
+  const game = practice ? dealCharlestonShuffle(seed) : null;
+  return { game, rack: game?.players[0].rack ?? challengeOpening(), seed };
+}
+
+export function CharlestonShuffle({ practice }: { practice: boolean }) {
   const { ready } = useAccessibility();
-  const [game, setGame] = useState(() => dealCharlestonShuffle(openingSeed));
-  const [openingRack, setOpeningRack] = useState(() => game.players[0].rack);
+  const [round, setRound] = useState(() => startRound(practice, openingSeed));
+  const [openingRack, setOpeningRack] = useState(() => round.rack);
+  const [checkpointHand, setCheckpointHand] = useState<string | null>(null);
   const [rackOrder, setRackOrder] = useState(() => organizeRack(openingRack, noExposures));
   const [selected, setSelected] = useState<string[]>([]);
   const [exchanges, setExchanges] = useState<CharlestonExchange[]>([]);
@@ -51,21 +59,24 @@ export function CharlestonShuffle() {
   const cardButtonRef = useRef<HTMLButtonElement>(null);
   const moveFocus = useRef(false);
   const suppressTileClick = useRef(false);
-  const storageKey = `charleston-shuffle:${game.seed}`;
+  const storageKey = practice ? `charleston-shuffle:${round.seed}` : 'charleston-shuffle:stay-or-switch';
   const [followedId, follow] = useFollowedHand(storageKey, charlestonShuffleCardId);
   const review = stage === 'review';
   const revealing = stage === 'reveal';
   const receipt = revealing ? exchanges.at(-1) : undefined;
   const received = receipt?.received ?? noTiles;
-  const pass = game.charlestonPassIndex;
+  const pass = exchanges.length;
   const activeStep = revealing ? pass - 1 : pass;
   const direction = passDirection(activeStep);
-  const rack = game.players[0].rack;
+  const rack = round.rack;
+  const progress = useMemo(() => practice ? [] : challengeProgress(rack), [practice, rack]);
+  const reached = progress.some(choice => choice.reached);
   const openingCandidates = useMemo(() => card.analyzeCandidates(openingRack), [openingRack]);
   const openingBest = openingCandidates[0];
   const ranked = useMemo(() => rack === openingRack ? openingCandidates : card.analyzeCandidates(rack), [rack, openingRack, openingCandidates]);
   const followed = followedId ? hands.get(followedId) : undefined;
-  const target = followed ?? hands.get(openingBest.handId)!;
+  const target = followed ?? progress[0]?.hand ?? hands.get(openingBest.handId)!;
+  const targetMatches = new Set(practice ? [] : arrangeHand(rack, noExposures, target).matchingTileIds);
   const fit = targetFit(rack, target);
   const keptFit = selected.length ? targetFit(rack.filter(tile => !selected.includes(tile.id)), target) : null;
   const tilesById = new Map(rack.map(tile => [tile.id, tile]));
@@ -77,14 +88,24 @@ export function CharlestonShuffle() {
   const passReview = useMemo(() => review
     ? reviewCharlestonPasses(openingRack, exchanges, card.getHands(), finalFit)
     : null, [review, openingRack, exchanges, finalFit]);
-  const heading = review ? 'Your strongest hands' : revealing ? 'Three tiles received' : `Pass ${charlestonShuffleDirections[pass].toLowerCase()}`;
+  const firstExchange = exchanges[0];
+  const turningPoint = !practice && review && firstExchange
+    ? passChallengeTiles(openingRack, 0, firstExchange.sent.map(tile => tile.id))
+    : null;
+  const reviewedPlan = review ? progress.find(choice => choice.reached) ?? [...progress].sort((a, b) => b.fit - a.fit || b.groups - a.groups)[0] : undefined;
+  const acrossSent = review && turningPoint ? new Set(exchanges[1].sent.map(tile => tile.id)) : null;
+  const acrossFit = turningPoint && reviewedPlan ? targetFit(turningPoint.rack, reviewedPlan.hand) : 0;
+  const acrossLoss = turningPoint && acrossSent && reviewedPlan
+    ? acrossFit - targetFit(turningPoint.rack.filter(tile => !acrossSent.has(tile.id)), reviewedPlan.hand)
+    : 0;
+  const heading = review ? (practice ? 'Your strongest hands' : reached ? 'Challenge complete' : 'Another way to play it') : revealing ? 'Three tiles received' : `Pass ${charlestonShuffleDirections[pass].toLowerCase()}`;
 
   useEffect(() => {
     if (moveFocus.current) {
       headingRef.current?.focus();
       moveFocus.current = false;
     }
-  }, [heading, game.seed]);
+  }, [heading, round.seed]);
 
   function selectTile(id: string) {
     if (suppressTileClick.current) return;
@@ -101,21 +122,26 @@ export function CharlestonShuffle() {
   }
 
   function autoSetHand() {
-    const best = hands.get(ranked[0].handId)!;
+    const suggested = [...progress].sort((a, b) => b.fit - a.fit || b.groups - a.groups)[0];
+    const best = suggested?.hand ?? hands.get(ranked[0].handId)!;
     follow(best.id);
     arrangeRack(best);
   }
 
   function passTiles() {
-    const exchange = exchangeCharlestonTiles(game, selected);
-    if (!exchange) {
+    const practiceExchange = round.game ? exchangeCharlestonTiles(round.game, selected) : null;
+    const challengeExchange = practice ? null : passChallengeTiles(rack, pass, selected);
+    const received = practiceExchange?.received ?? challengeExchange?.received;
+    const nextRack = practiceExchange?.game.players[0].rack ?? challengeExchange?.rack;
+    if (!received || !nextRack) {
       setError(true);
       return;
     }
+    if (pass === 0) setCheckpointHand(followedId);
     moveFocus.current = true;
-    setGame(exchange.game);
-    setRackOrder(current => normalizeTileOrder(current, exchange.game.players[0].rack));
-    setExchanges(current => [...current, { sent: selected.map(id => tilesById.get(id)!), received: exchange.received }]);
+    setRound({ ...round, game: practiceExchange?.game ?? null, rack: nextRack });
+    setRackOrder(current => normalizeTileOrder(current, nextRack));
+    setExchanges(current => [...current, { sent: selected.map(id => tilesById.get(id)!), received }]);
     setStage('reveal');
     setSelected([]);
     setNotice('');
@@ -130,16 +156,41 @@ export function CharlestonShuffle() {
   function reset(seed: number) {
     moveFocus.current = true;
     follow(null);
-    const next = dealCharlestonShuffle(seed);
-    setGame(next);
-    setOpeningRack(next.players[0].rack);
-    setRackOrder(organizeRack(next.players[0].rack, noExposures));
+    const next = startRound(practice, seed);
+    setRound(next);
+    setOpeningRack(next.rack);
+    setRackOrder(organizeRack(next.rack, noExposures));
     setSelected([]);
     setExchanges([]);
     setStage('select');
     setNotice('');
     setError(false);
   }
+
+  function replayTurningPoint() {
+    if (!turningPoint) return;
+    moveFocus.current = true;
+    follow(checkpointHand);
+    setRound({ ...round, rack: turningPoint.rack });
+    setRackOrder(organizeRack(turningPoint.rack, noExposures));
+    setExchanges([firstExchange]);
+    setSelected([]);
+    setStage('select');
+    setNotice('');
+    setError(false);
+  }
+
+  const allCardResults = review && <ol className="shuffle-hand-list" aria-label="Best-fitting 2025 Card hands">
+    {ranked.slice(0, 3).map(candidate => {
+      const hand = hands.get(candidate.handId)!;
+      const count = candidate.matchingTileIds.length;
+      return <li key={hand.id}>
+        <div><h3>{hand.name}</h3><p>{hand.description}</p></div>
+        <strong aria-label={`${count} of 14 tiles fit`}>{count}<span> / 14</span></strong>
+      </li>;
+    })}
+  </ol>;
+  const passAnalysis = passReview && <CharlestonPassReview result={passReview} actualFit={finalFit} rack={rack} exchanges={exchanges} />;
 
   return <div className="shuffle-game">
     <ol className="shuffle-steps" aria-label="Charleston pass progress">
@@ -152,21 +203,37 @@ export function CharlestonShuffle() {
     <section className="shuffle-board" aria-labelledby="shuffle-stage"
       data-direction={direction} data-revealing={revealing || undefined}>
       <div className="shuffle-board-heading">
-        <p className="mini-games-eyebrow">{review ? 'Charleston complete' : `Pass ${activeStep + 1} of ${totalPasses}`}</p>
+        <p className="mini-games-eyebrow">{review ? (practice ? 'Charleston complete' : 'Stay or Switch') : `Pass ${activeStep + 1} of ${totalPasses}`}</p>
         <h2 id="shuffle-stage" ref={headingRef} tabIndex={-1} aria-describedby="shuffle-instruction">{heading}</h2>
-        <p id="shuffle-instruction">{review ? `Best 2025 Card fit went from ${openingFit} to ${finalFit} of 14 tiles.` : revealing
+        <p id="shuffle-instruction">{review ? (practice ? `Best 2025 Card fit went from ${openingFit} to ${finalFit} of 14 tiles.`
+          : 'Replay the across pass to try a different plan with the same incoming tiles.') : revealing
           ? `You received ${received.map(tileLabel).join(', ')}.`
-          : 'Pick three to pass. Jokers stay in your rack.'}</p>
+          : practice ? 'Pick three to pass. Jokers stay in your rack.' : 'Pick three tiles to send.'}</p>
       </div>
-      {review && <div className="shuffle-score" data-improved={improvement > 0 || undefined}>
+      {review && practice && <div className="shuffle-score" data-improved={improvement > 0 || undefined}>
         <div className="shuffle-score-heading"><strong>{improvement > 0 ? 'Stronger rack' : 'Best fit'}</strong>
           <span>{improvement > 0 ? `+${improvement} ${improvement === 1 ? 'tile' : 'tiles'}` : `${finalFit}/14`}</span>
         </div>
         <div className="shuffle-score-track" aria-hidden="true" style={{ '--fit': finalFit / 14 } as CSSProperties}><i /></div>
         {improvement > 0 && <div className="shuffle-score-sparks" aria-hidden="true"><span>✦</span><span>✧</span><span>✦</span></div>}
       </div>}
-      {passReview && <CharlestonPassReview result={passReview} actualFit={finalFit} rack={rack} exchanges={exchanges} />}
-      <div className="shuffle-target">
+      {!practice && <ChallengeGoal progress={progress} targetId={target.id} onPick={follow} turningPoint={!review && pass === 1}
+        review={review} disabled={!ready || dragging} acrossNote={reviewedPlan && acrossFit > 0
+          ? acrossLoss
+            ? `You sent away ${acrossLoss} matching ${acrossLoss === 1 ? 'tile' : 'tiles'} for ${reviewedPlan.line} on the across pass. Try protecting that line on replay.`
+            : `Your across pass kept all ${acrossFit} matching tiles for ${reviewedPlan.line} before the new tiles came in.`
+          : undefined} />}
+      {practice && passAnalysis}
+      {!practice && !review && <div className="shuffle-pattern-tools">
+        <details suppressHydrationWarning>
+          <summary>2025 Card pattern</summary>
+          <p>{target.name}</p>
+          <CardTargetPattern hand={target} showSuits />
+        </details>
+        <Button variant="outline" onClick={autoSetHand} disabled={!ready || dragging}>Auto set hand</Button>
+        {keptFit !== null && <p role="status"><strong>{keptFit}/14</strong> would still fit {target.name} after this pass.</p>}
+      </div>}
+      {practice && <div className="shuffle-target">
         <div className="shuffle-target-top">
           <div className="shuffle-target-name"><span>2025 Card · {followed ? 'Following' : 'Suggested hand'}</span><h3>{target.name}</h3></div>
           {!review && <Button variant="outline" onClick={autoSetHand} disabled={!ready || dragging}>Auto set hand</Button>}
@@ -175,17 +242,12 @@ export function CharlestonShuffle() {
         <p className="shuffle-target-fit" role="status">{review
           ? `Target fit · Start ${targetFit(openingRack, target)}/14 · Finish ${fit}/14`
           : `${fit}/14 tiles fit${keptFit === null ? '' : ` · ${keptFit}/14 kept if passed`}`}</p>
-      </div>
-      {review ? <ol className="shuffle-hand-list" aria-label="Best-fitting 2025 Card hands">
-        {ranked.slice(0, 3).map(candidate => {
-          const hand = hands.get(candidate.handId)!;
-          const count = candidate.matchingTileIds.length;
-          return <li key={hand.id}>
-            <div><h3>{hand.name}</h3><p>{hand.description}</p></div>
-            <strong aria-label={`${count} of 14 tiles fit`}>{count}<span> / 14</span></strong>
-          </li>;
-        })}
-      </ol> : <>
+      </div>}
+      {review ? practice ? allCardResults : <details className="shuffle-detailed-review">
+        <summary>Full 2025 Card review</summary>
+        {passAnalysis}
+        {allCardResults}
+      </details> : <>
         <div className="shuffle-exchange">
           <p className="shuffle-tray-label"><span aria-hidden="true">{revealing && direction === 'across' ? '↓' : passArrows[direction]}</span>
             {revealing ? 'Incoming tiles' : 'Pass tray'}
@@ -243,11 +305,12 @@ export function CharlestonShuffle() {
                 const arrival = receivedOrder.get(tile.id);
                 return <span key={tile.id} role="img" className="shuffle-tile" data-new={arrival !== undefined || undefined}
                   style={arrival === undefined ? undefined : { '--tile-delay': `${arrival * 50}ms` } as CSSProperties}
-                  aria-label={tileLabel(tile)}><TileFace tile={tile} /></span>;
+                  aria-label={tileLabel(tile)} data-target-match={targetMatches.has(tile.id) || undefined}><TileFace tile={tile} /></span>;
               }
               return <SortableRackItem key={tile.id} id={tile.id} index={index} className="shuffle-tile-slot" disabled={!ready}>
                 {({ handleRef }) => <button ref={handleRef} data-drag-handle type="button" className="shuffle-tile" aria-pressed={selected.includes(tile.id)}
-                  aria-label={tileLabel(tile)} disabled={!ready} aria-disabled={tile.type.kind === 'joker' || undefined}
+                  aria-label={tileLabel(tile)} aria-describedby={targetMatches.has(tile.id) ? 'shuffle-matches-plan' : undefined}
+                  data-target-match={targetMatches.has(tile.id) || undefined} disabled={!ready} aria-disabled={tile.type.kind === 'joker' || undefined}
                   onClick={() => selectTile(tile.id)}
                   onKeyDown={event => {
                     if (!event.altKey || !['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
@@ -259,16 +322,20 @@ export function CharlestonShuffle() {
             })}
           </div>
         </DragDropProvider>
-        {!revealing && <p className="shuffle-reorder-hint" id="shuffle-reorder-hint">Hold and drag to rearrange · Alt + arrow keys</p>}
+        {!practice && <span className="shuffle-sr-only" id="shuffle-matches-plan">Fits your plan</span>}
+        {!revealing && <p className="shuffle-reorder-hint" id="shuffle-reorder-hint">{practice ? 'Hold and drag to rearrange · Alt + arrow keys' : 'Gold dots mark tiles that fit your plan. Drag or use Alt + arrow keys to reorder.'}</p>}
         <span className="shuffle-sr-only" role="status">{notice}</span>
       </>}
       {error && <p className="shuffle-error" role="alert">The pass didn’t go through. Try again.</p>}
       <div className="shuffle-actions">
-        {review ? <>
-          <Button variant="secondary" onClick={() => reset((game.seed + 1 + Math.floor(Math.random() * 0xffffff)) >>> 0)}>New deal</Button>
-          <Button variant="ghost" onClick={() => reset(game.seed)}>Replay this deal</Button>
+        {review ? practice ? <>
+          <Button variant="secondary" onClick={() => reset((round.seed + 1 + Math.floor(Math.random() * 0xffffff)) >>> 0)}>New deal</Button>
+          <Button variant="ghost" onClick={() => reset(round.seed)}>Replay this deal</Button>
+        </> : <>
+          <Button variant="secondary" onClick={replayTurningPoint}>Retry the across pass</Button>
+          <Button variant="ghost" onClick={() => reset(openingSeed)}>Restart challenge</Button>
         </> : revealing
-          ? <Button variant="secondary" onClick={continueAfterPass}>{pass === totalPasses ? 'See my hands' : 'Continue'}</Button>
+          ? <Button variant="secondary" onClick={continueAfterPass}>{pass === totalPasses ? (practice ? 'See my hands' : 'See my result') : 'Continue'}</Button>
           : <Button variant="secondary" onClick={passTiles} disabled={selected.length !== 3 || dragging}>Pass {charlestonShuffleDirections[pass].toLowerCase()} · 3 tiles</Button>}
       </div>
     </section>

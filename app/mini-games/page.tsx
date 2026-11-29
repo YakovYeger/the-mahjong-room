@@ -26,9 +26,9 @@ export default function MiniGamesPage() {
       </header>
       <section className="mini-games-feature" aria-labelledby="mini-games-feature-title">
         <div className="mini-games-feature-copy">
-          <p className="mini-games-eyebrow">Play anytime · 3 passes</p>
+          <p className="mini-games-eyebrow">Stay or Switch · 3 passes</p>
           <h2 id="mini-games-feature-title">Charleston Shuffle</h2>
-          <p>Trade tiles with the table and see what your rack can become.</p>
+          <p>Take a promising rack in two directions and decide when to switch hands.</p>
           <a className={buttonVariants({ variant: 'secondary', className: 'mini-games-play' })} href="/mini-games/charleston">Play Charleston Shuffle</a>
         </div>
         <div className="mini-games-showcase" aria-hidden="true">
