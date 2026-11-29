@@ -201,14 +201,16 @@ export function CharlestonShuffle({ practice }: { practice: boolean }) {
       </li>)}
     </ol>
     <section className="shuffle-board" aria-labelledby="shuffle-stage"
-      data-direction={direction} data-revealing={revealing || undefined}>
+      data-direction={direction} data-revealing={revealing || undefined} data-review={review || undefined}>
       <div className="shuffle-board-heading">
-        <p className="mini-games-eyebrow">{review ? (practice ? 'Charleston complete' : 'Stay or Switch') : `Pass ${activeStep + 1} of ${totalPasses}`}</p>
+        {review && !practice && <span className="shuffle-result-seal" data-reached={reached || undefined}
+          aria-hidden="true">{reached ? '✦' : '↺'}</span>}
+
         <h2 id="shuffle-stage" ref={headingRef} tabIndex={-1} aria-describedby="shuffle-instruction">{heading}</h2>
-        <p id="shuffle-instruction">{review ? (practice ? `Best 2025 Card fit went from ${openingFit} to ${finalFit} of 14 tiles.`
+        <p id="shuffle-instruction" className={!practice && !review && !revealing ? 'shuffle-sr-only' : undefined}>{review ? (practice ? `Best 2025 Card fit went from ${openingFit} to ${finalFit} of 14 tiles.`
           : 'Replay the across pass to try a different plan with the same incoming tiles.') : revealing
           ? `You received ${received.map(tileLabel).join(', ')}.`
-          : practice ? 'Pick three to pass. Jokers stay in your rack.' : 'Pick three tiles to send.'}</p>
+          : practice ? 'Pick three to pass. Jokers stay in your rack.' : 'Choose three tiles to pass.'}</p>
       </div>
       {review && practice && <div className="shuffle-score" data-improved={improvement > 0 || undefined}>
         <div className="shuffle-score-heading"><strong>{improvement > 0 ? 'Stronger rack' : 'Best fit'}</strong>
@@ -224,15 +226,6 @@ export function CharlestonShuffle({ practice }: { practice: boolean }) {
             : `Your across pass kept all ${acrossFit} matching tiles for ${reviewedPlan.line} before the new tiles came in.`
           : undefined} />}
       {practice && passAnalysis}
-      {!practice && !review && <div className="shuffle-pattern-tools">
-        <details suppressHydrationWarning>
-          <summary>2025 Card pattern</summary>
-          <p>{target.name}</p>
-          <CardTargetPattern hand={target} showSuits />
-        </details>
-        <Button variant="outline" onClick={autoSetHand} disabled={!ready || dragging}>Auto set hand</Button>
-        {keptFit !== null && <p role="status"><strong>{keptFit}/14</strong> would still fit {target.name} after this pass.</p>}
-      </div>}
       {practice && <div className="shuffle-target">
         <div className="shuffle-target-top">
           <div className="shuffle-target-name"><span>2025 Card · {followed ? 'Following' : 'Suggested hand'}</span><h3>{target.name}</h3></div>
@@ -324,10 +317,19 @@ export function CharlestonShuffle({ practice }: { practice: boolean }) {
         </DragDropProvider>
         {!practice && <span className="shuffle-sr-only" id="shuffle-matches-plan">Fits your plan</span>}
         {!revealing && <p className="shuffle-reorder-hint" id="shuffle-reorder-hint">{practice ? 'Hold and drag to rearrange · Alt + arrow keys' : 'Gold dots mark tiles that fit your plan. Drag or use Alt + arrow keys to reorder.'}</p>}
+      {!practice && !review && <div className="shuffle-pattern-tools">
+        <details suppressHydrationWarning>
+          <summary>2025 Card pattern</summary>
+          <p>{target.name}</p>
+          <CardTargetPattern hand={target} showSuits />
+        </details>
+        <Button variant="outline" onClick={autoSetHand} disabled={!ready || dragging}>Auto set hand</Button>
+        {keptFit !== null && <p role="status"><strong>{keptFit}/14</strong> would still fit {target.name} after this pass.</p>}
+      </div>}
         <span className="shuffle-sr-only" role="status">{notice}</span>
       </>}
       {error && <p className="shuffle-error" role="alert">The pass didn’t go through. Try again.</p>}
-      <div className="shuffle-actions">
+      <div className="shuffle-actions" data-ready={selected.length === 3 && !dragging || undefined}>
         {review ? practice ? <>
           <Button variant="secondary" onClick={() => reset((round.seed + 1 + Math.floor(Math.random() * 0xffffff)) >>> 0)}>New deal</Button>
           <Button variant="ghost" onClick={() => reset(round.seed)}>Replay this deal</Button>
