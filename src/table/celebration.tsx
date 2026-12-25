@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import type { GameEvent, Tile } from '../game/types';
 import { useAccessibility } from '../accessibility/provider';
+import { playTileSound } from './tile-sound';
 import { TileFace } from './tile-face';
 
 export interface CelebrationSource {
@@ -16,7 +17,7 @@ export interface CelebrationSource {
 }
 export interface Celebration {
   id: number;
-  kind: 'mahjong' | 'call' | 'joker';
+  kind: 'mahjong' | 'opponent-win' | 'call' | 'joker';
   title: string;
   detail: string;
 }
@@ -32,7 +33,7 @@ export function celebrationFor(source: CelebrationSource, after: number): Celebr
   if (!event || !('playerId' in event)) return null;
   const own = event.playerId === source.viewerId;
   const name = source.players.find(player => player.id === event.playerId)?.name ?? 'A player';
-  if (event.type === 'MAHJONG_DECLARED') return { id: event.sequence, kind: 'mahjong', title: 'Mahjong!', detail: own ? 'Beautifully played. This one is yours.' : `${name} takes the hand. What a finish!` };
+  if (event.type === 'MAHJONG_DECLARED') return { id: event.sequence, kind: own ? 'mahjong' : 'opponent-win', title: own ? 'Mahjong!' : `${name} called Mahjong`, detail: own ? 'Beautifully played. This one is yours.' : 'See how their hand came together in the reveal.' };
   if (event.type === 'EXPOSURE_CREATED') return { id: event.sequence, kind: 'call', title: `${event.kind}!`, detail: own ? 'Your set is on the table.' : `${name} makes a call.` };
   return { id: event.sequence, kind: 'joker', title: 'Hello, Joker!', detail: 'A little wild luck. Make it count.' };
 }
@@ -57,7 +58,11 @@ export function useCelebration(source: CelebrationSource | null) {
 }
 
 export function CelebrationLayer({ celebration }: { celebration: Celebration | null }) {
-  const { reducedMotion } = useAccessibility();
+  const { reducedMotion, preferences } = useAccessibility();
+  const lastSound = useRef<number | null>(null);
+  useEffect(() => {
+    if (celebration?.kind === 'mahjong' && lastSound.current !== celebration.id) { lastSound.current = celebration.id; playTileSound('win', preferences.sound === 'on'); }
+  }, [celebration, preferences.sound]);
   if (!celebration) return null;
   const big = celebration.kind === 'mahjong';
   return createPortal(<div key={`${celebration.kind}:${celebration.id}`} className={`celebration celebration-${celebration.kind}${reducedMotion ? ' celebration-still' : ''}`}>

@@ -27,7 +27,7 @@ it('disables server-rendered radio controls until stored preferences are loaded'
   const container = document.createElement('div');
   container.innerHTML = markup;
   const controls = container.querySelectorAll('[role="radio"]');
-  expect(controls).toHaveLength(12);
+  expect(controls).toHaveLength(16);
   expect([...controls].every(control => control.getAttribute('aria-disabled') === 'true')).toBe(true);
 });
 

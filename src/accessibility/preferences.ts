@@ -1,6 +1,8 @@
 export const ACCESSIBILITY_KEY = 'mahjong-room:accessibility:v1';
-export const defaultPreferences = { textSize: 'standard', theme: 'classic', contrast: 'standard', suitLabels: 'compact', motion: 'system', discardView: 'order' } as const;
+export const defaultPreferences = { textSize: 'standard', theme: 'classic', contrast: 'standard', suitLabels: 'compact', motion: 'system', discardView: 'order', sound: 'off', speed: 'relaxed' } as const;
 export interface AccessibilityPreferences {
+  sound: 'off' | 'on';
+  speed: 'relaxed' | 'quick';
   discardView: 'grouped' | 'order';
   textSize: 'standard' | 'large';
   theme: 'classic' | 'low-light';
@@ -9,6 +11,7 @@ export interface AccessibilityPreferences {
   motion: 'system' | 'reduce';
 }
 const choices: { [K in keyof AccessibilityPreferences]: readonly AccessibilityPreferences[K][] } = {
+  sound: ['off', 'on'], speed: ['relaxed', 'quick'],
   discardView: ['grouped', 'order'], textSize: ['standard', 'large'], theme: ['classic', 'low-light'], contrast: ['standard', 'high'],
   suitLabels: ['compact', 'full'], motion: ['system', 'reduce'],
 };

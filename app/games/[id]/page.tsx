@@ -1,11 +1,14 @@
 'use client';
+import { HandGoal } from '../../../src/table/hand-goal';
+import { PublicTurnFeedback } from '../../../src/table/public-turn-feedback';
+import { playTileSound, unlockTileSound } from '../../../src/table/tile-sound';
 import { useAccessibility } from '../../../src/accessibility/provider';
 import { Menu } from '../../../src/ui/menu';
 
 /* eslint-disable @next/next/no-html-link-for-pages -- Native anchors avoid a confirmed next/link runtime failure in the Sites vinext deployment. */
 
 import { use, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { DragDropProvider, PointerSensor, useDroppable } from '@dnd-kit/react';
+import { DragDropProvider, PointerSensor } from '@dnd-kit/react';
 import { PointerActivationConstraints } from '@dnd-kit/dom';
 import { isSortable } from '@dnd-kit/react/sortable';
 import { moveTileId, normalizeTileOrder, tileLabel } from '../../../src/game/tiles';
@@ -39,10 +42,7 @@ import { coachHighlightLabel, coachHighlightMark } from '../../../src/coach/high
 
 
 
-function CloudDiscardPool({ tiles, dropActive, latestTileId, canDiscard, highlightedTileIds }: { highlightedTileIds?: string[]; tiles: GameSnapshot['publicState']['discards']; dropActive: boolean; latestTileId?: string; canDiscard: boolean }) {
-  const { ref, isDropTarget } = useDroppable({ id: 'discard-pool' });
-  return <DiscardPool highlightedTileIds={highlightedTileIds} tiles={tiles} latestTileId={latestTileId} dropRef={ref} dropActive={dropActive || isDropTarget}>{canDiscard && tiles.length === 0 ? <small className="table-drop-hint">Drop a tile here to discard</small> : null}</DiscardPool>;
-}
+
 
 export default function CloudGamePage({ params }: { params: Promise<{ id: string }> }) {
   const { id: gameId } = use(params);
@@ -50,7 +50,7 @@ export default function CloudGamePage({ params }: { params: Promise<{ id: string
 }
 
 function CloudGameTable({ gameId }: { gameId: string }) {
-  const { openSettings } = useAccessibility();
+  const { openSettings, preferences } = useAccessibility();
   const moveFeedback = useMoveFeedback();
   const cloud = useCloudTable(gameId);
   const snapshot = cloud.data?.snapshot ?? null;
@@ -65,7 +65,6 @@ function CloudGameTable({ gameId }: { gameId: string }) {
   const cardButtonRef = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [rackOrder, setRackOrder] = useState<string[]>([]);
-  const [discardDropActive, setDiscardDropActive] = useState(false);
   const suppressTileClickRef = useRef(false);
   const [message, setMessage] = useState('Connecting to the table…');
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
@@ -111,6 +110,7 @@ function CloudGameTable({ gameId }: { gameId: string }) {
 
   const act = async (action: GameAction) => {
     if (!snapshot || busy) return;
+    if (preferences.sound === 'on') unlockTileSound();
     setMessage('Saving move…');
     const cue = moveCue(action, snapshot.privateState.rack);
     const receipt = action.type === 'EXCHANGE_JOKER' ? captureJokerExchange(action, snapshot.privateState.rack) : cue ? captureMove(cue.kind, cue.tiles, passDirection(snapshot.publicState.charlestonPassIndex, snapshot.publicState.charlestonCourtesy)) : null;
@@ -149,6 +149,7 @@ function CloudGameTable({ gameId }: { gameId: string }) {
     window.location.assign('/games');
   };
 
+  const turnSource = useMemo(() => snapshot ? { id: snapshot.publicState.id, eventSequence: snapshot.eventSequence, events: snapshot.recentEvents, discards: snapshot.publicState.discards, players: snapshot.publicState.players } : null, [snapshot]);
   const coachContext = useMemo(() => snapshot ? getSnapshotCoachContext(snapshot) : null, [snapshot]);
   const coachPending = snapshot?.status === 'completed' || snapshot?.status === 'abandoned' ? 'completed'
     : snapshot?.status === 'active' ? snapshot.privateState.pendingAction : 'wait';
@@ -201,15 +202,12 @@ function CloudGameTable({ gameId }: { gameId: string }) {
     try { localStorage.setItem(`mahjong:cloud-rack:${gameId}:${snapshot.privateState.playerId}`, JSON.stringify(next)); } catch { /* In-memory ordering still works. */ }
     setMessage('Rack order updated. This only changes your view.');
   };
-  const discardDraggedTile = (tileId: string) => {
-    if (pending !== 'discard' || busy) return;
-    void act({ type: 'DISCARD_TILE', tileId });
-    setDiscardDropActive(false);
-  };
+
 
   return (
-    <main className={`cloud-game-page shared-table-page unified-game ${cardOpen && !isTerminal ? 'card-is-open' : ''}`}>
+    <main className={`cloud-game-page shared-table-page unified-game ${snapshot.publicState.phase === 'charleston' ? 'is-charleston' : ''} ${cardOpen && !isTerminal ? 'card-is-open' : ''}`}>
       <CelebrationLayer celebration={celebration} />
+      <PublicTurnFeedback game={turnSource!} viewerId={snapshot.privateState.playerId} active={snapshot.status === 'active'} />
       <TableHeader brand={<a className="brand" href="/">The Mahjong Room</a>} context={snapshot.mode === 'live' ? 'Live table' : 'Time-based table'}>
         <Menu label="Table" note={`${online} online`} items={[...(!isTerminal ? [{ label: 'Browse card', onClick: () => setCardOpen(true) }] : []), { label: 'Game preferences', onClick: openSettings }, { label: 'Tutorial ↗', href: '/learn', newTab: true }, { label: 'Rules ↗', href: '/rules', newTab: true }, ...(isHost && (snapshot.status === 'active' || snapshot.status === 'paused') ? [{ label: 'End game', onClick: () => setEndDialogOpen(true), disabled: busy }] : []), { label: 'Leave table', onClick: requestLeaveTable }]} />
       </TableHeader>
@@ -263,15 +261,10 @@ function CloudGameTable({ gameId }: { gameId: string }) {
         onDragStart={() => {
           suppressTileClickRef.current = true;
         }}
-        onDragMove={(event) => {
-          setDiscardDropActive(event.operation.target?.id === 'discard-pool' && pending === 'discard' && !busy);
-        }}
         onDragEnd={(event) => {
-          const { source, target } = event.operation;
+          const { source } = event.operation;
           if (!event.canceled && source && isSortable(source)) {
-            if (target?.id === 'discard-pool') {
-              discardDraggedTile(String(source.id));
-            } else if (source.index !== source.initialIndex) {
+            if (source.index !== source.initialIndex) {
               const next = normalizeTileOrder(rackOrder, snapshot.privateState.rack);
               const [movingId] = next.splice(source.initialIndex, 1);
               if (movingId) {
@@ -282,15 +275,15 @@ function CloudGameTable({ gameId }: { gameId: string }) {
               }
             }
           }
-          setDiscardDropActive(false);
           window.setTimeout(() => { suppressTileClickRef.current = false; }, 0);
         }}
       >
       <TableSurface highlightedTileIds={coach.highlights.publicTileIds} players={snapshot.publicState.players} viewerId={snapshot.privateState.playerId} activePlayerIds={isTerminal || snapshot.status === 'paused' ? [] : snapshot.publicState.phase === 'charleston' ? snapshot.publicState.charlestonActorId ? [snapshot.publicState.charlestonActorId] : pending !== 'wait' ? [snapshot.privateState.playerId] : [] : snapshot.publicState.callWindow ? pending === 'discard_response' ? [snapshot.privateState.playerId] : [] : current ? [current.id] : []} wallCount={snapshot.publicState.wallCount} discardCount={snapshot.publicState.discards.length}>
-        <CloudDiscardPool highlightedTileIds={coach.highlights.publicTileIds} tiles={snapshot.publicState.discards} latestTileId={snapshot.publicState.callWindow?.discard.id} dropActive={discardDropActive} canDiscard={pending === 'discard'} />
+        {snapshot.publicState.phase === 'charleston' ? <div className="charleston-direction"><span aria-hidden="true">{snapshot.publicState.charlestonCourtesy ? '↑' : { right: '→', across: '↑', left: '←' }[passDirection(snapshot.publicState.charlestonPassIndex)]}</span><strong>{snapshot.publicState.charlestonCourtesy ? 'Courtesy pass' : 'The Charleston'}</strong><small>Keep your plan. Pass the tiles you can spare.</small></div> : <DiscardPool highlightedTileIds={coach.highlights.publicTileIds} tiles={snapshot.publicState.discards} latestTileId={snapshot.publicState.callWindow?.discard.id} />}
       </TableSurface>
       <RackPanel className="cloud-rack-section play-workspace">
       <MoveFeedback feedback={moveFeedback.feedback} />
+      {!isTerminal && <HandGoal cardId={snapshot.publicState.cardId} rack={snapshot.privateState.rack} exposures={snapshot.publicState.players.find(player => player.id === snapshot.privateState.playerId)?.exposures ?? []} candidates={coachContext!.candidates} blockedHandIds={coach.session?.plan.blockedHandIds} followedId={coach.followedId} onFollow={coach.follow} onBrowse={() => setCardOpen(true)} />}
       {turnCue !== null ? <span key={turnCue} className="rack-turn-ripple" aria-hidden="true" /> : null}
       {arrival ? <span className="charleston-receipt" role="status">✦ {arrival.tileIds.length} new {arrival.tileIds.length === 1 ? 'tile' : 'tiles'}</span> : null}
       <TablePrompt title={snapshot.status === 'abandoned' ? 'Table ended' : snapshot.status === 'completed' ? 'Game complete' : snapshot.status === 'paused' ? 'Table paused' : pending === 'wait' ? `${current?.name ?? 'The table'} is playing` : pending === 'charleston_pass' ? 'Choose 3 tiles to pass' : pending === 'courtesy_pass' ? 'An optional exchange' : pending === 'charleston_decision' ? 'Keep passing?' : pending === 'draw' ? 'Draw a tile' : pending === 'discard' ? 'Choose a discard' : 'Call or pass?'} detail={snapshot.status === 'abandoned' ? 'No active decisions' : pending === 'charleston_pass' ? `${selected.length}/3 selected · Jokers stay with you` : pending === 'courtesy_pass' ? 'Choose zero to three tiles for courtesy passing' : pending === 'charleston_decision' ? 'Continue the second Charleston or move to courtesy passing' : pending === 'discard_response' ? 'Call the latest discard, declare Mahjong, or pass' : pending === 'draw' ? 'Draw a tile from the wall' : pending === 'discard' ? 'Choose one tile to discard' : pending === 'wait' ? 'You can arrange your rack while you wait' : 'Review the final table'} active={!isTerminal && snapshot.status === 'active' && pending !== 'wait'}>
@@ -319,7 +312,7 @@ function CloudGameTable({ gameId }: { gameId: string }) {
 <div className="cloud-rack" role="group" aria-label="Your rack">{orderedRack.map((tile, index) => {
           return <SortableRackItem id={tile.id} index={index} disabled={busy || isTerminal} className="cloud-tile-slot" key={tile.id}>
             {({ isDragging, handleRef }) => <>
-              <button ref={handleRef} data-drag-handle style={arrival?.tileIds.includes(tile.id) ? { '--arrival-delay': `${arrival.tileIds.indexOf(tile.id) * 100}ms` } as CSSProperties : undefined} className={`cloud-tile ${moveFeedback.feedback?.returningId === tile.id ? 'joker-return' : ''} ${arrival?.tileIds.includes(tile.id) ? `rack-incoming rack-incoming-${arrival.direction}` : ''} ${selected.includes(tile.id) ? 'selected' : ''} ${isDragging ? 'dragging' : ''} ${coach.highlights.rack[tile.id] ? `coach-tile-${coach.highlights.rack[tile.id]}` : ''}`} disabled={busy || isTerminal} aria-describedby="cloud-rack-help" aria-pressed={selected.includes(tile.id)} aria-label={`${tileLabel(tile)}${coach.highlights.rack[tile.id] ? `, ${coachHighlightLabel(coach.highlights.rack[tile.id])}` : ''}. Hold and drag to reorder.`} title={tileLabel(tile)} onKeyDown={(event) => { if (event.altKey && event.key === 'ArrowLeft') { event.preventDefault(); moveTile(tile.id, -1); } if (event.altKey && event.key === 'ArrowRight') { event.preventDefault(); moveTile(tile.id, 1); } }} onClick={() => { if (suppressTileClickRef.current) return; toggle(tile.id); }}><TileFace tile={tile} />{coach.highlights.rack[tile.id] ? <span className="coach-tile-mark" aria-hidden="true">{coachHighlightMark(coach.highlights.rack[tile.id])}</span> : null}</button>
+              <button ref={handleRef} data-drag-handle style={arrival?.tileIds.includes(tile.id) ? { '--arrival-delay': `${arrival.tileIds.indexOf(tile.id) * 100}ms` } as CSSProperties : undefined} className={`cloud-tile ${moveFeedback.feedback?.returningId === tile.id ? 'joker-return' : ''} ${arrival?.tileIds.includes(tile.id) ? `rack-incoming rack-incoming-${arrival.direction}` : ''} ${selected.includes(tile.id) ? 'selected' : ''} ${isDragging ? 'dragging' : ''} ${coach.highlights.rack[tile.id] ? `coach-tile-${coach.highlights.rack[tile.id]}` : ''}`} disabled={busy || isTerminal} aria-describedby="cloud-rack-help" aria-pressed={selected.includes(tile.id)} aria-label={`${tileLabel(tile)}${coach.highlights.rack[tile.id] ? `, ${coachHighlightLabel(coach.highlights.rack[tile.id])}` : ''}. Hold and drag to reorder.`} title={tileLabel(tile)} onKeyDown={(event) => { if (event.altKey && event.key === 'ArrowLeft') { event.preventDefault(); moveTile(tile.id, -1); } if (event.altKey && event.key === 'ArrowRight') { event.preventDefault(); moveTile(tile.id, 1); } }} onClick={() => { if (suppressTileClickRef.current) return; if (preferences.sound === 'on') unlockTileSound(); playTileSound('select', preferences.sound === 'on'); toggle(tile.id); }}><TileFace tile={tile} />{coach.highlights.rack[tile.id] ? <span className="coach-tile-mark" aria-hidden="true">{coachHighlightMark(coach.highlights.rack[tile.id])}</span> : null}</button>
             </>}
           </SortableRackItem>;
         })}</div>

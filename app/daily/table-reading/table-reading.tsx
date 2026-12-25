@@ -160,6 +160,7 @@ export function TableReading({ level, date, scenario, today }: { level: TableLev
         <p className="table-reading-caveat">These are possible card lines based on visible tiles. Concealed hands are unknown, so the lower-risk choice isn’t guaranteed safe.</p>
         {stars.length === 3 && won ? <p className="table-reading-complete"><strong>Three stars. Challenge complete.</strong></p> : null}
         <div className="table-reading-result-actions">
+          <a className={buttonVariants({ variant: 'outline' })} href="/mini-games/charleston">Next: Make a better pass →</a>
           {won && next ? <a className={buttonVariants()} href={levelHref(next)}>Next: {levelName[next]} →</a> : null}
           {date ? <a className={buttonVariants({ variant: 'outline' })} href="/daily/archive">Puzzle archive</a> : null}
           <Button variant={won && next ? 'outline' : 'default'} onClick={retry}>{won ? 'Play again' : 'Try again'}</Button>

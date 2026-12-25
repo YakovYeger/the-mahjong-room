@@ -1,13 +1,16 @@
 'use client';
+import { Welcome } from '../src/home/welcome';
+import { HandGoal } from '../src/table/hand-goal';
+import { PublicTurnFeedback } from '../src/table/public-turn-feedback';
+import { playTileSound, unlockTileSound } from '../src/table/tile-sound';
+import { decisionReplay, newSoloGameId } from '../src/game/solo-replay';
 import { useAccessibility } from '../src/accessibility/provider';
 import { Menu } from '../src/ui/menu';
-import { buttonVariants } from '../src/ui/button';
-import { Select } from '../src/ui/select';
+import { buttonVariants, Button } from '../src/ui/button';
 import { getCardProvider, type CardId } from '../src/game/cards';
 import { JokerSwapPrompt, ViewCardButton, type JokerSwapOption } from '../src/table/rack-turn-tools';
 import { CardCompanion, HandCheck } from '../src/table/card-companion';
 
-/* eslint-disable @next/next/no-html-link-for-pages -- Native anchors avoid a confirmed next/link runtime failure in the Sites vinext deployment. */
 
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import { DragDropProvider, PointerSensor } from '@dnd-kit/react';
@@ -27,7 +30,7 @@ import { coachHighlightLabel, coachHighlightMark } from '../src/coach/highlights
 import { generateGameReview } from '../src/coach/review';
 import { loadGuestProgress, saveGuestProgress } from '../src/persistence/guest-progress';
 import { loadGuestGameSession, saveGuestGameSession } from '../src/persistence/guest-session';
-import { advancePlayingBots, runBotAction } from '../src/game/bots';
+import { advancePlayingBots, runBotAction, type SoloPlayStyle } from '../src/game/bots';
 import { applyGameAction, createGame, getLegalJokerExchangeOptions, totalPlayerTiles } from '../src/game/engine';
 import { moveTileId, normalizeTileOrder, tileLabel } from '../src/game/tiles';
 import { organizeRack } from '../src/game/rack-order';
@@ -57,7 +60,7 @@ function advanceCharlestonBots(state: GameState): GameState {
   return next;
 }
 
-function completeWithCoach(state: GameState): GameState {
+function completeWithCoach(state: GameState, style: SoloPlayStyle): GameState {
   let next = state;
   let guard = 0;
   while (next.phase === 'playing' && guard < 1200) {
@@ -65,7 +68,7 @@ function completeWithCoach(state: GameState): GameState {
     if (next.callWindow) {
       const responder = next.players.find((player) => player.id !== next.callWindow!.discardedByPlayerId && !next.callWindow!.responses[player.id]);
       if (!responder) break;
-      if (responder.type === 'bot') next = runBotAction(next, responder.id);
+      if (responder.type === 'bot') next = runBotAction(next, responder.id, style);
       else {
         const winning = getCardProvider(next.cardId).validateMahjong([...allTiles(responder), next.callWindow.discard], responder.exposures).valid;
         const option = getLegalCallOptions(responder.rack, responder.exposures, next.callWindow.discard, getCardProvider(next.cardId).getHands())[0];
@@ -81,7 +84,7 @@ function completeWithCoach(state: GameState): GameState {
     }
     const active = next.players[next.turnIndex];
     if (active.type === 'bot') {
-      next = runBotAction(next, active.id);
+      next = runBotAction(next, active.id, style);
       continue;
     }
     if (totalPlayerTiles(active) === 13) {
@@ -165,10 +168,13 @@ export function TableReveal({ game, waiting = false }: { game: GameState; waitin
   );
 }
 
-export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnHref = '/daily' }: { puzzleGame?: GameState; puzzleRackOrder?: string[]; puzzleReturnHref?: string } = {}) {
-  const { openSettings, reducedMotion } = useAccessibility();
+export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnHref = '/daily', puzzleLabel = 'Daily Puzzle', onExit }: { puzzleGame?: GameState; puzzleRackOrder?: string[]; puzzleReturnHref?: string; puzzleLabel?: string; onExit?: () => void } = {}) {
+  const { openSettings, reducedMotion, preferences, update } = useAccessibility();
   const moveFeedback = useMoveFeedback();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [soloStyle, setSoloStyle] = useState<SoloPlayStyle>('practice');
+  const [replayCheckpoint, setReplayCheckpoint] = useState<GameState | undefined>();
+  const [replaying, setReplaying] = useState(false);
+  const recordedCompletion = useRef<string | null>(null);
   const [started, setStarted] = useState(Boolean(puzzleGame));
   const [dealing, setDealing] = useState(false);
   const [game, setGame] = useState(() => puzzleGame ?? createGame(2026));
@@ -228,9 +234,13 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
     let cancelled = false;
     queueMicrotask(() => {
       if (cancelled) return;
-      const saved = loadGuestGameSession(localStorage);
+      let saved: ReturnType<typeof loadGuestGameSession> = null;
+      try { saved = loadGuestGameSession(localStorage); } catch { /* Storage is optional. */ }
       if (saved) {
+        recordedCompletion.current = saved.game.phase === 'completed' ? saved.game.id : null;
         setGame(saved.game);
+        setSoloStyle(saved.soloStyle ?? 'table');
+        setReplayCheckpoint(saved.replayCheckpoint);
         setRackOrder(normalizeTileOrder(saved.rackOrder, saved.game.players[0].rack));
         setManualTurns(saved.manualTurns);
         setHintsRequested(saved.hintsRequested);
@@ -239,7 +249,8 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
         setGameNumber(saved.gameNumber);
         setHasSavedSession(true);
       } else {
-        const progress = loadGuestProgress(localStorage);
+        let progress: ReturnType<typeof loadGuestProgress> = null;
+        try { progress = loadGuestProgress(localStorage); } catch { /* Storage is optional. */ }
         if (progress?.gamesCompleted) {
           const nextNumber = progress.gamesCompleted + 1;
           const next = createGame(2025 + nextNumber);
@@ -258,6 +269,8 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
     try {
       saveGuestGameSession(localStorage, {
         gameNumber,
+        soloStyle,
+        replayCheckpoint,
         game,
         rackOrder: normalizeTileOrder(rackOrder, game.players[0].rack),
         manualTurns,
@@ -268,7 +281,22 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
     } catch {
       // A device-local checkpoint is helpful but never required for play.
     }
-  }, [game, gameNumber, hasSavedSession, hintLevel, hintsRequested, manualTurns, rackOrder, review, sessionReady, started, puzzleGame]);
+  }, [game, gameNumber, hasSavedSession, hintLevel, hintsRequested, manualTurns, rackOrder, review, sessionReady, started, puzzleGame, soloStyle, replayCheckpoint]);
+
+  useEffect(() => {
+    if (puzzleGame || !sessionReady || !started || game.phase !== 'completed' || recordedCompletion.current === game.id) return;
+    recordedCompletion.current = game.id;
+    try {
+      const key = `mahjong-room:completed:v1:${game.id}`;
+      if (localStorage.getItem(key)) return;
+      const previous = loadGuestProgress(localStorage);
+      const scores = new Map(previous?.skills.map(skill => [skill.name, skill.score]) ?? []);
+      gameReview.skills.forEach(skill => scores.set(skill.name, Math.max(skill.score, scores.get(skill.name) ?? 0)));
+      saveGuestProgress(localStorage, { gamesCompleted: (previous?.gamesCompleted ?? 0) + 1, assistanceLevel: gameReview.suggestedAssistanceLevel,
+        skills: [...scores].map(([name, score]) => ({ name, score })), experiencePoints: (previous?.experiencePoints ?? 0) + 100 });
+      localStorage.setItem(key, '1');
+    } catch { /* Completion remains playable without storage. */ }
+  }, [game, gameReview, puzzleGame, sessionReady, started]);
 
   useEffect(() => {
     if (!dealing) return;
@@ -280,8 +308,6 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
     setSelected([]);
     setBlindCount(0);
   };
-
-  const setGameWithDiscardSequence = (next: GameState) => setGame(next);
 
   const toggleTile = (id: string) => {
     setNotice('');
@@ -331,8 +357,8 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
   const passOnDiscard = () => {
     const result = applyGameAction(game, 'human', { type: 'PASS_ON_DISCARD' });
     if (!result.ok) return setNotice(result.violation.message);
-    const next = advancePlayingBots(result.state);
-    setGameWithDiscardSequence(next);
+    const next = advancePlayingBots(result.state, soloStyle);
+    setGame(next);
     resetSelection();
     if (next.phase === 'completed') setReview(true);
     else setNotice('You passed. Play continues around the table.');
@@ -342,7 +368,7 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
     if (!chosenCall) return;
     const result = applyGameAction(game, 'human', { type: 'CALL_TILE', rackTileIds: selected });
     if (!result.ok) return setNotice(result.violation.message);
-    const next = advancePlayingBots(result.state);
+    const next = advancePlayingBots(result.state, soloStyle);
     setGame(next);
     resetSelection();
     setNotice(next.players[next.turnIndex].id === 'human' && !next.callWindow ? `You exposed a ${chosenCall.kind}. Discard without drawing.` : 'Your claim was recorded while the table resolved the discard.');
@@ -351,7 +377,7 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
   const declareMahjong = (useDiscard = false) => {
     const result = applyGameAction(game, 'human', { type: 'DECLARE_MAHJONG', useDiscard });
     if (!result.ok) return setNotice(result.violation.message);
-    const next = useDiscard ? advancePlayingBots(result.state) : result.state;
+    const next = useDiscard ? advancePlayingBots(result.state, soloStyle) : result.state;
     setGame(next);
     resetSelection();
     if (next.phase === 'completed') setReview(true);
@@ -374,12 +400,13 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
 
   const discardTile = () => {
     if (selected.length !== 1) return;
+    setReplayCheckpoint(game);
     const discarded = human.rack.find((tile) => tile.id === selected[0]);
     const result = applyGameAction(game, 'human', { type: 'DISCARD_TILE', tileId: selected[0] });
     if (!result.ok) return setNotice(result.violation.message);
     moveFeedback.celebrate('discard', discarded ? [discarded] : []);
-    const next = advancePlayingBots(result.state);
-    setGameWithDiscardSequence(next);
+    const next = advancePlayingBots(result.state, soloStyle);
+    setGame(next);
     resetSelection();
     setManualTurns((turns) => turns + 1);
     if (next.phase === 'completed') setReview(true);
@@ -387,24 +414,11 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
   };
 
   const finishGame = () => {
-    const completed = completeWithCoach(game);
+    const completed = completeWithCoach(game, soloStyle);
     setGame(completed);
     if (completed.phase !== 'completed') return setNotice('The coach could not safely complete this game. Continue one turn and try again.');
     setReview(true);
-    if (puzzleGame) return;
-    try {
-      const previous = loadGuestProgress(localStorage);
-      const skillScores = new Map(previous?.skills.map((skill) => [skill.name, skill.score]) ?? []);
-      gameReview.skills.forEach((skill) => skillScores.set(skill.name, Math.max(skill.score, skillScores.get(skill.name) ?? 0)));
-      saveGuestProgress(localStorage, {
-        gamesCompleted: (previous?.gamesCompleted ?? 0) + 1,
-        assistanceLevel: gameReview.suggestedAssistanceLevel,
-        skills: [...skillScores].map(([name, score]) => ({ name, score })),
-        experiencePoints: (previous?.experiencePoints ?? 0) + 100,
-      });
-    } catch {
-      // Progress persistence is optional; gameplay remains available without browser storage.
-    }
+
   };
 
   const requestHint = () => {
@@ -414,7 +428,8 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
 
   const startNextGame = () => {
     const nextNumber = gameNumber + 1;
-    const next = createGame({ seed: 2025 + nextNumber, cardId: game.cardId });
+    const next = createGame({ seed: 2025 + nextNumber, cardId: game.cardId, id: newSoloGameId() });
+    setReplayCheckpoint(undefined);
     setGame(next);
     setGameNumber(nextNumber);
     setRackOrder(next.players[0].rack.map((tile) => tile.id));
@@ -428,28 +443,21 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
   };
 
   const enterGame = () => {
+    if (preferences.sound === 'on') unlockTileSound();
     setHasSavedSession(true);
     setStarted(true);
     if (!(review && game.phase === 'completed')) setDealing(true);
   };
 
-  if (!started) {
-    const returning = gameNumber > 1 || hasSavedSession;
-    const startLabel = review && game.phase === 'completed'
-      ? `View game ${gameNumber} review`
-      : hasSavedSession ? `Resume game ${gameNumber}` : gameNumber === 1 ? 'Play your first hand' : `Play game ${gameNumber}`;
-    return (
-      <main className="welcome">
-        <nav><span className="brand">The Mahjong Room</span><span className="welcome-nav-actions"><span className="tiny-label">A calmer way to learn</span><a href="/mini-games">Mini-games</a><a href="/learn">How to play</a><a href="/rules">Rules</a><a href="/games">Private tables</a><a href="/account">Account</a><a href="/settings">Game preferences</a></span><div className="welcome-menu"><button type="button" aria-expanded={mobileMenuOpen} aria-controls="welcome-mobile-navigation" onClick={() => setMobileMenuOpen((open) => !open)}>Menu</button>{mobileMenuOpen ? <div className="welcome-menu-panel" id="welcome-mobile-navigation"><a href="/mini-games">Mini-games</a><a href="/learn" onClick={() => setMobileMenuOpen(false)}>How to play</a><a href="/rules" onClick={() => setMobileMenuOpen(false)}>Rules</a><a href="/games" onClick={() => setMobileMenuOpen(false)}>Private tables</a><a href="/account" onClick={() => setMobileMenuOpen(false)}>Account</a><a href="/settings" onClick={() => setMobileMenuOpen(false)}>Game preferences</a></div> : null}</div></nav>
-        <a className="mini-games-home-link" href="/mini-games"><span aria-hidden="true">✦</span><div><strong>Mini-games</strong><small>Charleston Shuffle and daily Mahjong puzzles.</small></div></a>
-        <section className="welcome-grid">
-          <div className="welcome-copy"><p className="kicker">{returning ? `Game ${gameNumber} is ready` : 'Your first game starts here'}</p><h1>{returning ? <>Build your Mahjong instincts <em>one hand at a time.</em></> : <>Learn American Mahjong by <em>actually playing.</em></>}</h1><p className="lede">{returning ? 'Pick up exactly where you left off. Your rack order, table state, coaching level, and game number are saved on this device.' : 'A patient coach sits beside you through the tiles, the Charleston, and every decision—then quietly steps away as you get better.'}</p>{hasSavedSession && game.phase !== 'completed' ? <button className="fresh-card-button" onClick={() => { const next = createGame({seed: game.seed + 1, cardId: game.cardId}); setGame(next); setRackOrder(next.players[0].rack.map(tile => tile.id)); setGameNumber(n => n + 1); setHasSavedSession(false); setManualTurns(0); setHintsRequested(0); setHintLevel(0); setReview(false); }}>Choose a card for a fresh hand</button> : null}<Select<CardId> className="welcome-card-select" label="Play with" value={game.cardId ?? 'training-card'} disabled={hasSavedSession && game.phase !== 'completed'} onValueChange={cardId => { setGame(createGame({ seed: game.seed, cardId })); setHasSavedSession(false); }} options={[{ value: 'training-card', label: 'Training Card · 10 guided hands' }, { value: 'photo-2025', label: 'Your 2025 Card · 55 hands' }]} /><a className="browse-card-link" href="/cards">Explore your 2025 card ↗</a><a className="welcome-learn-link" href="/learn"><strong>New to the tiles?</strong> Take the step-by-step tutorial →</a><button className="start-button" onClick={enterGame}>{startLabel} <span>→</span></button><small>{hasSavedSession ? 'Saved automatically on this device.' : 'No account. No timer. We’ll explain as we go.'}</small></div>
-          <div className="welcome-rack" aria-hidden="true">{human.rack.slice(0, 8).map((tile) => <span className="hero-tile" key={tile.id}><TileFace tile={tile} /></span>)}<div className="teacher-note"><span>Coach</span><p>You already have a few tiles that work beautifully together.</p></div></div>
-        </section>
-        <footer><span>Original Training Card</span><span>Game {gameNumber} · device checkpoint ready</span><span>One human · three sharper bots</span></footer>
-      </main>
-    );
-  }
+  if (replaying && replayCheckpoint) return <GameExperience puzzleGame={decisionReplay(replayCheckpoint)} puzzleLabel="Decision replay" onExit={() => setReplaying(false)} />;
+
+  if (!started) return <Welcome saved={hasSavedSession} completed={game.phase === 'completed'} gameNumber={gameNumber} ready={sessionReady} rack={human.rack} onResume={enterGame} onStart={(cardId: CardId, style: SoloPlayStyle) => {
+    const nextNumber = hasSavedSession ? gameNumber + 1 : gameNumber;
+    const next = createGame({ seed: 2025 + nextNumber, cardId, id: newSoloGameId() });
+    setSoloStyle(style); setGame(next); setGameNumber(nextNumber); setRackOrder(next.players[0].rack.map(tile => tile.id));
+    setReview(false); setReplayCheckpoint(undefined); resetSelection(); setManualTurns(0); setHintsRequested(0); setHintLevel(0); setNotice('');
+    setHasSavedSession(true); setStarted(true); setDealing(true);
+  }} />;
 
   if (dealing) return <DealingScreen gameNumber={gameNumber} resuming={hasSavedSession && (game.turnCount > 0 || game.charlestonRound > 0)} />;
 
@@ -458,13 +466,19 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
       <main className="review-page">
         <CelebrationLayer celebration={celebration} />
         <header><span className="brand">The Mahjong Room</span><span>Game review</span></header>
-        <section className="review-hero"><p className="kicker">{puzzleGame ? 'Daily puzzle hand complete' : `Game ${gameNumber} complete`}</p><h1>{game.winnerId === 'human' ? 'Mahjong—beautifully played.' : game.winnerId ? `${game.players.find((player) => player.id === game.winnerId)?.name} called Mahjong.` : 'The wall is complete.'}</h1><p>{gameReview.summary}</p></section>
+        <section className="review-hero"><p className="kicker">{puzzleGame ? `${puzzleLabel} complete` : `Game ${gameNumber} complete`}</p><h1>{game.winnerId === 'human' ? 'Mahjong—beautifully played.' : game.winnerId ? `${game.players.find((player) => player.id === game.winnerId)?.name} called Mahjong.` : 'The wall is complete.'}</h1><p>{gameReview.summary}</p></section>
+        <div className="review-next-step"><p>{gameReview.cards[0]?.body ?? 'Every hand leaves you with a new pattern to recognize.'}</p>
+          {!puzzleGame && <Button onClick={startNextGame}>Play another hand →</Button>}
+          {!puzzleGame && replayCheckpoint && <Button variant="outline" onClick={() => setReplaying(true)}>Try that decision again</Button>}
+          {!puzzleGame && <a className={buttonVariants({ variant: 'ghost' })} href="/play">Try a quick challenge</a>}
+          {onExit && <Button onClick={onExit}>Back to your completed hand</Button>}
+        </div>
         <TableReveal game={game} waiting={celebration?.kind === 'mahjong'} />
-        <section className="review-grid">
+        <details className="review-details"><summary>Explore your game review</summary><section className="review-grid">
           {gameReview.cards.map((card) => <article key={card.id}><span className={`review-icon ${card.tone === 'strong' ? '' : 'coral'}`}>{card.tone === 'strong' ? '✓' : '↗'}</span><p className="kicker">{card.eyebrow}</p><h2>{card.title}</h2><p>{card.body}</p></article>)}
           <article className="skill-card"><p className="kicker">Skills practiced</p>{gameReview.skills.map(({ name, score }) => <div className="skill" key={name}><span>{name}</span><i><b style={{ width: `${score}%` }} /></i></div>)}</article>
-        </section>
-        <div className="review-actions">{puzzleGame ? <a className={buttonVariants()} href={puzzleReturnHref}>Back to Daily Puzzle</a> : <><button onClick={startNextGame}>Play game {gameNumber + 1}</button><button className="secondary" onClick={() => setStarted(false)}>Back home</button></>}</div>
+        </section></details>
+        <div className="review-actions">{puzzleGame ? onExit ? <Button onClick={onExit}>Back to your completed hand</Button> : <a className={buttonVariants()} href={puzzleReturnHref}>Back to {puzzleLabel}</a> : <><button onClick={startNextGame}>Play game {gameNumber + 1}</button><button className="secondary" onClick={() => setStarted(false)}>Back home</button></>}</div>
       </main>
     );
   }
@@ -475,17 +489,20 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
     : respondingToDiscard ? discardMahjong ? 'Call, Mahjong, or pass?' : 'Call or pass?' : needsDraw ? 'Draw a tile' : 'Choose a discard';
 
   return (
-    <main className={`shell game-shell shared-table-page unified-game ${cardOpen ? 'card-is-open' : ''}`}>
+    <main className={`shell game-shell shared-table-page unified-game ${game.phase === 'charleston' ? 'is-charleston' : ''} ${cardOpen ? 'card-is-open' : ''}`}>
       <CelebrationLayer celebration={celebration} />
-      <TableHeader brand={puzzleGame ? <a className="brand" href={puzzleReturnHref}>Daily Puzzle</a> : <button className="brand brand-button" onClick={() => setStarted(false)}>The Mahjong Room</button>} context={puzzleGame ? 'Puzzle practice' : `Practice · Game ${gameNumber}`}>
-        <Menu label="Table" note={puzzleGame ? 'Puzzle practice' : 'Saved on this device'} items={[{ label: 'Browse card', onClick: () => setCardOpen(true) }, { label: 'Game preferences', onClick: openSettings }, { label: 'Tutorial ↗', href: '/learn', newTab: true }, { label: 'Rules ↗', href: '/rules', newTab: true }, ...(!puzzleGame ? [{ label: 'Save progress', href: '/account' }] : []), ...(manualTurns >= 4 && canDiscard ? [{ label: 'Complete with coach', onClick: finishGame }] : []), puzzleGame ? { label: 'Back to Daily Puzzle', href: puzzleReturnHref } : { label: 'Leave table', onClick: () => setStarted(false) }]} />
+      <TableHeader brand={puzzleGame ? onExit ? <button className="brand brand-button" onClick={onExit}>Back to your hand</button> : <a className="brand" href={puzzleReturnHref}>{puzzleLabel}</a> : <button className="brand brand-button" onClick={() => setStarted(false)}>The Mahjong Room</button>} context={puzzleGame ? puzzleLabel : `${soloStyle === 'practice' ? 'Practice' : 'Table play'} · Game ${gameNumber}`}>
+        <Menu label="Table" note={puzzleGame ? 'Puzzle practice' : 'Saved on this device'} items={[{ label: 'Browse card', onClick: () => setCardOpen(true) }, { label: 'Game preferences', onClick: openSettings }, { label: preferences.sound === 'on' ? 'Turn tile sounds off' : 'Turn tile sounds on', onClick: () => { if (preferences.sound === 'off') unlockTileSound(); update({ sound: preferences.sound === 'on' ? 'off' : 'on' }); } }, { label: 'Tutorial ↗', href: '/learn', newTab: true }, { label: 'Rules ↗', href: '/rules', newTab: true }, ...(!puzzleGame ? [{ label: 'Save progress', href: '/account' }] : []), ...(manualTurns >= 4 && canDiscard ? [{ label: 'Complete with coach', onClick: finishGame }] : []), puzzleGame ? onExit ? { label: 'Back to your completed hand', onClick: onExit } : { label: `Back to ${puzzleLabel}`, href: puzzleReturnHref } : { label: 'Leave table', onClick: () => setStarted(false) }]} />
       </TableHeader>
+      {onExit && <p className="replay-notice">Practice a different discard. Your completed hand stays saved.</p>}
+      <PublicTurnFeedback game={game} active={started && sessionReady && !dealing} />
       <section className="game-table" aria-label="Guided American Mahjong table">
         <TableSurface highlightedTileIds={coach.highlights.publicTileIds} players={game.players.map(({ rack, ...player }) => ({ ...player, rackCount: rack.length }))} viewerId={human.id} activePlayerIds={game.phase === 'charleston' || respondingToDiscard ? [human.id] : [game.players[game.turnIndex].id]} wallCount={game.wall.length} discardCount={visibleDiscards.length}>
-          <DiscardPool highlightedTileIds={coach.highlights.publicTileIds} tiles={visibleDiscards} latestTileId={game.callWindow?.discard.id} />
+          {game.phase === 'charleston' ? <div className="charleston-direction"><span aria-hidden="true">{game.charlestonCourtesy ? '↑' : { right: '→', left: '←', across: '↑' }[passDirection(game.charlestonPassIndex)]}</span><strong>{charlestonLabel(game)}</strong><small>Keep your plan. Pass the tiles you can spare.</small></div> : <DiscardPool highlightedTileIds={coach.highlights.publicTileIds} tiles={visibleDiscards} latestTileId={game.callWindow?.discard.id} />}
         </TableSurface>
         <RackPanel className="player-area play-workspace">
         <MoveFeedback feedback={moveFeedback.feedback} />
+        <HandGoal blockedHandIds={coach.session?.plan.blockedHandIds} cardId={game.cardId} rack={human.rack} exposures={human.exposures} candidates={coachContext.candidates} followedId={coach.followedId} onFollow={coach.follow} onBrowse={() => setCardOpen(true)} />
         {turnCue !== null ? <span key={turnCue} className="rack-turn-ripple" aria-hidden="true" /> : null}
         {arrival ? <span className="charleston-receipt" role="status">✦ {arrival.tileIds.length} new {arrival.tileIds.length === 1 ? 'tile' : 'tiles'}</span> : null}
         <TablePrompt title={actionTitle} detail={respondingToDiscard && game.callWindow ? `${tileLabel(game.callWindow.discard)} is available. Select a legal set to call, or pass.` : notice || (game.phase === 'charleston' && !game.charlestonAwaitingDecision ? `${stageTitle} · Tap tiles, then pass. Jokers stay with you.` : needsDraw ? 'Take a tile from the wall to begin your turn.' : canDiscard ? 'Tap a tile, then choose Discard tile.' : stageTitle)} active={game.phase === 'charleston' || respondingToDiscard || needsDraw || canDiscard}>
@@ -544,7 +561,7 @@ export function GameExperience({ puzzleGame, puzzleRackOrder = [], puzzleReturnH
                 const cannotPassJoker = game.phase === 'charleston' && tile.type.kind === 'joker';
                 return <SortableRackItem id={tile.id} index={index} className="tile-slot" key={tile.id}>
                   {({ isDragging, handleRef }) => <>
-                    <button ref={handleRef} data-drag-handle style={arrival?.tileIds.includes(tile.id) ? { '--arrival-delay': `${arrival.tileIds.indexOf(tile.id) * 100}ms` } as CSSProperties : undefined} className={`tile ${moveFeedback.feedback?.returningId === tile.id ? 'joker-return' : ''} ${arrival?.tileIds.includes(tile.id) ? `rack-incoming rack-incoming-${arrival.direction}` : ''} ${selected.includes(tile.id) ? 'selected' : ''} ${isDragging ? 'dragging' : ''} ${cannotPassJoker ? 'cannot-pass' : ''} ${coach.highlights.rack[tile.id] ? `coach-tile-${coach.highlights.rack[tile.id]}` : ''}`} aria-label={`${tileLabel(tile)}${coach.highlights.rack[tile.id] ? `, ${coachHighlightLabel(coach.highlights.rack[tile.id])}` : ''}${cannotPassJoker ? ', cannot be passed' : ''}. Hold and drag to reorder or use Alt and arrow keys.`} aria-pressed={selected.includes(tile.id)} aria-disabled={cannotPassJoker} onKeyDown={(event) => { if (event.altKey && event.key === 'ArrowLeft') { event.preventDefault(); nudgeTile(tile.id, -1); } if (event.altKey && event.key === 'ArrowRight') { event.preventDefault(); nudgeTile(tile.id, 1); } }} onClick={() => { if (suppressTileClickRef.current) return; if (cannotPassJoker) setNotice('Jokers may be rearranged, but they cannot be passed during the Charleston.'); else toggleTile(tile.id); }}><TileFace tile={tile} />{coach.highlights.rack[tile.id] ? <span className="coach-tile-mark" aria-hidden="true">{coachHighlightMark(coach.highlights.rack[tile.id])}</span> : null}</button>
+                    <button ref={handleRef} data-drag-handle style={arrival?.tileIds.includes(tile.id) ? { '--arrival-delay': `${arrival.tileIds.indexOf(tile.id) * 100}ms` } as CSSProperties : undefined} className={`tile ${moveFeedback.feedback?.returningId === tile.id ? 'joker-return' : ''} ${arrival?.tileIds.includes(tile.id) ? `rack-incoming rack-incoming-${arrival.direction}` : ''} ${selected.includes(tile.id) ? 'selected' : ''} ${isDragging ? 'dragging' : ''} ${cannotPassJoker ? 'cannot-pass' : ''} ${coach.highlights.rack[tile.id] ? `coach-tile-${coach.highlights.rack[tile.id]}` : ''}`} aria-label={`${tileLabel(tile)}${coach.highlights.rack[tile.id] ? `, ${coachHighlightLabel(coach.highlights.rack[tile.id])}` : ''}${cannotPassJoker ? ', cannot be passed' : ''}. Hold and drag to reorder or use Alt and arrow keys.`} aria-pressed={selected.includes(tile.id)} aria-disabled={cannotPassJoker} onKeyDown={(event) => { if (event.altKey && event.key === 'ArrowLeft') { event.preventDefault(); nudgeTile(tile.id, -1); } if (event.altKey && event.key === 'ArrowRight') { event.preventDefault(); nudgeTile(tile.id, 1); } }} onClick={() => { if (suppressTileClickRef.current) return; if (cannotPassJoker) setNotice('Jokers may be rearranged, but they cannot be passed during the Charleston.'); else { if (preferences.sound === 'on') unlockTileSound(); playTileSound('select', preferences.sound === 'on'); toggleTile(tile.id); } }}><TileFace tile={tile} />{coach.highlights.rack[tile.id] ? <span className="coach-tile-mark" aria-hidden="true">{coachHighlightMark(coach.highlights.rack[tile.id])}</span> : null}</button>
                   </>}
                 </SortableRackItem>;
               })}

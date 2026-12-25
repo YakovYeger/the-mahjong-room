@@ -6,6 +6,7 @@ import { GameExperience } from '../app/game-experience';
 import CloudGamePage from '../app/games/[id]/page';
 import { applyGameAction, createGame } from '../src/game/engine';
 import { saveGuestGameSession } from '../src/persistence/guest-session';
+import { loadGuestProgress, saveGuestProgress } from '../src/persistence/guest-progress';
 import { createWall } from '../src/game/tiles';
 import type { GameAction, GameState } from '../src/game/types';
 import { snapshotForPlayer } from '../src/multiplayer/projections';
@@ -45,7 +46,7 @@ it('opens the card from the solo rack and removes the swap prompt after redeemin
   const { state } = withJokerSwap(createGame(73));
   saveGuestGameSession(localStorage, { game: state, gameNumber: 1, rackOrder: state.players[0].rack.map(tile => tile.id), hintsRequested: 0, hintLevel: 0, manualTurns: 0, review: false });
   render(createElement(GameExperience));
-  fireEvent.click(await screen.findByRole('button', { name: /Resume game 1/ }));
+  fireEvent.click(await screen.findByRole('button', { name: /Continue your hand/ }));
   await openCardAndReturn();
   expect(screen.getByText('Joker available')).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: /swap .* for .* joker/i }));
@@ -68,4 +69,15 @@ it('opens the card from the multiplayer rack and submits the selected exchange t
   fireEvent.click(await screen.findByRole('button', { name: /swap .* for bea’s joker/i }));
   expect(cloud.submit).toHaveBeenCalledWith({ type: 'EXCHANGE_JOKER', exposureOwnerId: 'bea', exposureId: 'dots', rackTileId: natural.id, jokerTileId: joker.id });
   await waitFor(() => expect(screen.queryByText('Joker available')).toBeNull());
+});
+
+it('does not award completion progress again when opening an already completed legacy save', async () => {
+  const game: GameState = { ...createGame(417), phase: 'completed', winnerId: null };
+  saveGuestGameSession(localStorage, { game, gameNumber: 2, rackOrder: game.players[0].rack.map(tile => tile.id), manualTurns: 4, hintsRequested: 0, hintLevel: 0, review: true });
+  saveGuestProgress(localStorage, { gamesCompleted: 2, assistanceLevel: 1, skills: [], experiencePoints: 200 });
+  render(createElement(GameExperience));
+  fireEvent.click(await screen.findByRole('button', { name: 'View your last game' }));
+  await screen.findByRole('heading', { name: 'The wall is complete.' });
+  expect(loadGuestProgress(localStorage)?.gamesCompleted).toBe(2);
+  expect(loadGuestProgress(localStorage)?.experiencePoints).toBe(200);
 });

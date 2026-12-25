@@ -16,6 +16,16 @@ npm run simulate-games -- --count=100
 npm run build
 ```
 
+## Mobile play and practice
+
+Start a prepared, three-choice Training Card journey at `/play`, or choose **Play a full hand** on the home screen. New solo hands default to Practice, where bots do not declare Mahjong; Table play retains competitive opponents. Saved hands can be resumed separately from quick challenges. Game preferences include optional tile sounds, presentation speed, large text and reduced motion.
+
+The home routine connects daily discard puzzles, table reading and Charleston Shuffle. Completed full hands can replay the last manual discard in a separate practice copy. See `docs/MOBILE_GAMEPLAY.md` for persistence, validation and release checks.
+
+```bash
+npm run simulate-games -- --count 100 --practice
+```
+
 ## Accounts and private multiplayer
 
 Guest play works without configuration. To enable accounts, authoritative cloud saves, and private multiplayer:

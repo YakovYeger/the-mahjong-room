@@ -1,5 +1,6 @@
 'use client';
 
+import { unlockTileSound } from '../table/tile-sound';
 import { useId } from 'react';
 import { Button } from '../ui/button';
 import { FieldDescription, FieldGroup, FieldLegend, FieldSet } from '../ui/field';
@@ -18,6 +19,12 @@ export function AccessibilitySettings() {
     </div>
     <form onSubmit={event => event.preventDefault()} aria-label="Game preferences">
       <FieldGroup>
+        <FieldSet disabled={!ready}><FieldLegend>Tile sounds</FieldLegend><FieldDescription id={`${id}-sound`}>Quiet, tactile cues. The game always works without sound.</FieldDescription>
+          <RadioGroup disabled={!ready} descriptionId={`${id}-sound`} label="Tile sounds" value={preferences.sound} onValueChange={sound => { if (sound === 'on') unlockTileSound(); update({ sound }); }} options={[{ value: 'off', label: 'Sound off' }, { value: 'on', label: 'Sound on' }]} />
+        </FieldSet>
+        <FieldSet disabled={!ready}><FieldLegend>Presentation speed</FieldLegend><FieldDescription id={`${id}-speed`}>This changes visual pacing, not opponent strength or decision time.</FieldDescription>
+          <RadioGroup disabled={!ready} descriptionId={`${id}-speed`} label="Presentation speed" value={preferences.speed} onValueChange={speed => update({ speed })} options={[{ value: 'relaxed', label: 'Relaxed' }, { value: 'quick', label: 'Quick' }]} />
+        </FieldSet>
         <FieldSet disabled={!ready}><FieldLegend>Discard display</FieldLegend><FieldDescription id={`${id}-discards`}>Group matching discards with copy counts, or show each tile in the order it was discarded.</FieldDescription>
           <RadioGroup disabled={!ready} descriptionId={`${id}-discards`} label="Discard display" value={preferences.discardView} onValueChange={discardView => update({ discardView })} options={[{ value: 'grouped', label: 'Grouped' }, { value: 'order', label: 'In order' }]} />
         </FieldSet>

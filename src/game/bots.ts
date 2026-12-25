@@ -3,6 +3,8 @@ import { applyGameAction, getLegalJokerExchangeOptions, totalPlayerTiles } from 
 import { getLegalCallOptions } from './training-card';
 import type { GameState, Player } from './types';
 
+export type SoloPlayStyle = 'practice' | 'table';
+
 function leastUsefulTileIds(player: Player, count: number, excludeJokers = false, cardId?: string): string[] {
   const allTiles = [...player.rack, ...player.exposures.flatMap((exposure) => exposure.tiles)];
   const best = getCardProvider(cardId).analyzeCandidates(allTiles, player.exposures)[0];
@@ -22,7 +24,7 @@ function botCourtesyCount(state: GameState, player: Player): number {
   return state.charlestonPendingPasses[opposite.id]?.tiles.length ?? 0;
 }
 
-export function runBotAction(state: GameState, playerId: string): GameState {
+export function runBotAction(state: GameState, playerId: string, style: SoloPlayStyle = 'table'): GameState {
   const player = state.players.find((item) => item.id === playerId);
   if (!player) return state;
 
@@ -43,11 +45,14 @@ export function runBotAction(state: GameState, playerId: string): GameState {
   if (state.callWindow) {
     if (state.callWindow.discardedByPlayerId === playerId || state.callWindow.responses[playerId]) return state;
     const mahjongTiles = [...player.rack, ...player.exposures.flatMap((exposure) => exposure.tiles), state.callWindow.discard];
-    if (getCardProvider(state.cardId).validateMahjong(mahjongTiles, player.exposures).valid) {
+    if (style === 'table' && getCardProvider(state.cardId).validateMahjong(mahjongTiles, player.exposures).valid) {
       const result = applyGameAction(state, playerId, { type: 'DECLARE_MAHJONG', useDiscard: true });
       return result.ok ? result.state : state;
     }
-    const option = getLegalCallOptions(player.rack, player.exposures, state.callWindow.discard, getCardProvider(state.cardId).getHands())[0];
+    // A practice bot cannot claim a final group that uses every concealed tile:
+    // it would need to declare Mahjong rather than take an ordinary discard turn.
+    const option = getLegalCallOptions(player.rack, player.exposures, state.callWindow.discard, getCardProvider(state.cardId).getHands())
+      .find(option => style === 'table' || option.rackTileIds.length < player.rack.length);
     const result = option
       ? applyGameAction(state, playerId, { type: 'CALL_TILE', rackTileIds: option.rackTileIds })
       : applyGameAction(state, playerId, { type: 'PASS_ON_DISCARD' });
@@ -83,7 +88,7 @@ export function runBotAction(state: GameState, playerId: string): GameState {
   }
 
   const tiles = [...active.rack, ...active.exposures.flatMap((exposure) => exposure.tiles)];
-  if (getCardProvider(state.cardId).validateMahjong(tiles, active.exposures).valid) {
+  if (style === 'table' && getCardProvider(state.cardId).validateMahjong(tiles, active.exposures).valid) {
     const mahjong = applyGameAction(current, playerId, { type: 'DECLARE_MAHJONG' });
     if (mahjong.ok) return mahjong.state;
   }
@@ -93,7 +98,7 @@ export function runBotAction(state: GameState, playerId: string): GameState {
   return discard.ok ? discard.state : current;
 }
 
-export function advancePlayingBots(state: GameState): GameState {
+export function advancePlayingBots(state: GameState, style: SoloPlayStyle = 'table'): GameState {
   let next = state;
   let guard = 0;
   while (next.phase === 'playing' && guard < 80) {
@@ -106,14 +111,14 @@ export function advancePlayingBots(state: GameState): GameState {
         && !next.callWindow!.responses[player.id]);
       if (!responder) return next;
       const before = next.stateVersion;
-      next = runBotAction(next, responder.id);
+      next = runBotAction(next, responder.id, style);
       if (next.stateVersion === before) return next;
       continue;
     }
     const active = next.players[next.turnIndex];
     if (active.type === 'human') return next;
     const before = next.stateVersion;
-    next = runBotAction(next, active.id);
+    next = runBotAction(next, active.id, style);
     if (next.stateVersion === before) return next;
   }
   return next;

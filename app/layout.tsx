@@ -9,6 +9,7 @@ import '../src/table/discards.css';
 import '../src/table/fullscreen.css';
 import '../src/table/cozy-table.css';
 import '../src/table/motion.css';
+import '../src/table/mobile-experience.css';
 import { AccessibilityProvider } from '../src/accessibility/provider';
 import { accessibilityBootstrap } from '../src/accessibility/preferences';
 

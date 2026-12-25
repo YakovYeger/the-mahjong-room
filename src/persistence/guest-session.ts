@@ -29,6 +29,8 @@ function validGameState(value: unknown): value is GameState {
 export function parseGuestGameSession(value: unknown): GuestGameSession | null {
   if (!value || typeof value !== 'object') return null;
   const session = value as Record<string, unknown>;
+  if (session.soloStyle !== undefined && !['practice', 'table'].includes(String(session.soloStyle))) return null;
+  if (session.replayCheckpoint !== undefined && !validGameState(session.replayCheckpoint)) return null;
   if (session.version !== 1 || typeof session.gameNumber !== 'number' || session.gameNumber < 1) return null;
   if (!validGameState(session.game) || !Array.isArray(session.rackOrder) || !session.rackOrder.every((id) => typeof id === 'string')) return null;
   if (typeof session.manualTurns !== 'number' || session.manualTurns < 0 || typeof session.hintsRequested !== 'number' || session.hintsRequested < 0) return null;

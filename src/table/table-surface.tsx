@@ -27,7 +27,7 @@ export function playerPosition(seat: Player['seat'], viewerSeat: Player['seat'])
 }
 
 export function PlayerSeat({ player, position, active, viewer }: { player: TablePlayer; position: TablePosition; active: boolean; viewer: boolean }) {
-  return <article className={`table-seat table-seat-${position}${active ? ' table-seat-active' : ''}`} aria-label={`${viewer ? 'You' : player.name}, ${player.seat}, ${player.presence === 'away' ? 'away' : 'at the table'}${active ? viewer ? ', your move' : ', their move' : ''}`} aria-current={active ? 'true' : undefined}>
+  return <article className={`table-seat table-seat-${position}${active ? ' table-seat-active' : ''}`} aria-label={`${viewer ? 'You' : player.name}, ${player.seat}, ${player.presence === 'away' ? 'away' : 'at the table'}${active ? viewer ? ', your move' : ', their move' : ''}`} aria-current={active ? 'true' : undefined} data-player-id={player.id}>
     <span className={`table-avatar table-avatar-${player.presence ?? 'present'}`} aria-hidden="true"><PlayerPortrait seat={player.seat} /></span>
     <strong className="table-seat-name">{viewer ? 'You' : player.name}</strong>
     {active || player.presence === 'away' ? <span className="table-seat-state">{player.presence === 'away' ? 'Away' : viewer ? 'Your move' : 'Moving'}</span> : null}

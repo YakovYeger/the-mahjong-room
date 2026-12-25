@@ -1,4 +1,4 @@
-import { runBotAction } from './bots';
+import { runBotAction, type SoloPlayStyle } from './bots';
 import { applyGameAction, createGame, totalPlayerTiles } from './engine';
 import { getLegalCallOptions, TrainingCardProvider } from './training-card';
 import type { GameState } from './types';
@@ -13,7 +13,7 @@ function chooseHumanDiscard(state: GameState): string {
     ?? player.rack[0].id;
 }
 
-export function simulateGame(seed: number): { state: GameState; invalid: boolean; stalled: boolean } {
+export function simulateGame(seed: number, style: SoloPlayStyle = 'table'): { state: GameState; invalid: boolean; stalled: boolean } {
   let state = createGame(seed);
   let steps = 0;
   while (state.phase !== 'completed' && steps < 1200) {
@@ -26,7 +26,7 @@ export function simulateGame(seed: number): { state: GameState; invalid: boolean
         continue;
       }
       const player = state.players[state.charlestonRound % 4];
-      if (player.type === 'bot') state = runBotAction(state, player.id);
+      if (player.type === 'bot') state = runBotAction(state, player.id, style);
       else {
         const ids = player.rack.filter((tile) => tile.type.kind !== 'joker').slice(-3).map((tile) => tile.id);
         const result = state.charlestonCourtesy
@@ -41,7 +41,7 @@ export function simulateGame(seed: number): { state: GameState; invalid: boolean
     if (state.callWindow) {
       const responder = state.players.find((player) => player.id !== state.callWindow!.discardedByPlayerId && !state.callWindow!.responses[player.id]);
       if (!responder) return { state, invalid: true, stalled: true };
-      if (responder.type === 'bot') state = runBotAction(state, responder.id);
+      if (responder.type === 'bot') state = runBotAction(state, responder.id, style);
       else {
         const tiles = [...responder.rack, ...responder.exposures.flatMap((exposure) => exposure.tiles), state.callWindow.discard];
         const action = TrainingCardProvider.validateMahjong(tiles, responder.exposures).valid
@@ -57,7 +57,7 @@ export function simulateGame(seed: number): { state: GameState; invalid: boolean
     }
 
     const player = state.players[state.turnIndex];
-    if (player.type === 'bot') state = runBotAction(state, player.id);
+    if (player.type === 'bot') state = runBotAction(state, player.id, style);
     else {
       let turnState = state;
       if (totalPlayerTiles(player) === 13) {
@@ -85,14 +85,14 @@ export function simulateGame(seed: number): { state: GameState; invalid: boolean
   return { state, invalid: false, stalled: state.phase !== 'completed' };
 }
 
-export function simulateGames(count: number) {
+export function simulateGames(count: number, style: SoloPlayStyle = 'table') {
   let completed = 0;
   let invalid = 0;
   let stalled = 0;
   let totalTurns = 0;
   let wins = 0;
   for (let index = 0; index < count; index += 1) {
-    const result = simulateGame(2026 + index);
+    const result = simulateGame(2026 + index, style);
     if (result.invalid) invalid += 1;
     if (result.stalled) stalled += 1;
     if (result.state.phase === 'completed') completed += 1;

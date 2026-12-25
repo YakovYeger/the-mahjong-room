@@ -1,0 +1,89 @@
+/* A consistent mobile play surface, using the room's existing theme roles. */
+.mobile-welcome > nav { display:flex; justify-content:space-between; align-items:center; padding:12px max(16px,calc((100% - 1100px)/2)); }
+.home-menu { position:relative; }
+.home-menu summary { display:flex; align-items:center; min-height:44px; padding:8px 16px; border:1px solid var(--edge); border-radius:24px; cursor:pointer; }
+.home-menu > div { position:absolute; right:0; top:52px; z-index:20; display:grid; width:220px; padding:12px; border:1px solid var(--edge); border-radius:16px; background:var(--paper); box-shadow:0 10px 30px #173e3522; }
+.home-menu a { display:flex; align-items:center; min-height:44px; padding:8px; color:var(--ink); }
+.home-hero { display:grid; grid-template-columns:1.2fr 1fr; align-items:center; gap:40px; max-width:1100px; margin:auto; padding:40px 24px; }
+.home-hero h1 { margin:12px 0 16px; font:500 clamp(2.2rem,5vw,4rem)/1.08 Georgia,serif; letter-spacing:-.035em; color:var(--ink); }
+.home-hero h1 em { color:#a75a42; font-weight:400; }
+.home-hero p:not(.kicker) { max-width:42ch; line-height:1.6; color:var(--muted); }
+.home-play-actions { display:flex; flex-wrap:wrap; gap:12px; margin:24px 0 14px; }
+.home-hero small { font-size:.8125rem; color:var(--muted); }
+.home-tiles { display:flex; gap:7px; justify-content:center; padding:40px 10px; border-radius:100px; background:#285c4c; }
+.home-tiles .hero-tile { position:static; display:block; flex:0 1 66px; height:96px; transform:rotate(-5deg); }
+.home-tiles .hero-tile:nth-child(even) { transform:translateY(-12px) rotate(5deg); }
+.today-practice,.home-learn { max-width:1100px; margin:0 auto; padding:32px 24px; }
+.today-practice { border-top:1px solid var(--edge); }
+.today-practice h2,.home-learn h2 { margin:8px 0; font:400 1.8rem/1.2 Georgia,serif; }
+.today-practice > div > small { color:var(--muted); }
+.today-activities { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:20px; }
+.today-activities a { display:grid; grid-template-columns:32px 1fr; gap:5px 10px; padding:20px 16px; border:1px solid var(--edge); border-radius:16px; background:var(--soft-surface); color:var(--ink); text-decoration:none; }
+.today-activities a > span { grid-row:1/3; font-size:1.5rem; color:var(--focus); }
+.today-activities small { line-height:1.5; color:var(--muted); }
+.practice-skills { margin-top:24px; }
+.practice-skills p { display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; border-bottom:1px solid var(--edge); padding:12px 0; }
+.practice-skills span { color:var(--muted); font-size:.8125rem; }
+.solo-setup { position:fixed; z-index:95; top:50%; left:50%; transform:translate(-50%,-50%); width:min(520px,calc(100vw - 24px)); max-height:calc(100dvh - 24px); overflow:auto; padding:24px; background:var(--paper); color:var(--ink); border:1px solid var(--edge); border-radius:20px; }
+.solo-setup h2 { margin:0 0 8px; font:400 2rem Georgia,serif; }
+.solo-setup > p { line-height:1.5; }
+.solo-setup > :is(fieldset,.ui-select-field) { margin-block:20px; }
+.setup-replace-note { font-size:.8125rem; color:var(--muted); }
+.quick-actions { display:flex; flex-wrap:wrap; gap:12px; }
+.hand-goal { order:0; display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; width:min(890px,100%); margin:0 auto 12px; padding:10px 12px; border:1px solid #8eaa8b; border-radius:12px; background:#183f323d; }
+.hand-goal > div { flex:1 1 120px; }
+.hand-goal > div small { display:block; margin-bottom:3px; color:#d2d9be; font-size:.6875rem; }
+.hand-goal > div strong { display:block; font:400 1rem Georgia,serif; color:#fff1cc; }
+.goal-count { color:#ffe4a6; font-size:1.3rem; }
+.goal-count small { font-size:.6875rem; }
+.hand-goal details { flex:1 1 100%; order:3; }
+.hand-goal summary { display:flex; align-items:center; min-height:44px; cursor:pointer; font-size:.75rem; color:#e2d9b4; }
+.hand-goal summary::before { content:'＋'; margin-right:6px; }
+.hand-goal details[open] summary::before { content:'−'; }
+.hand-goal details p { line-height:1.5; font-size:.8125rem; color:#edf0df; }
+.hand-goal > .ui-button { color:#fff1cc; padding:6px 8px; min-height:44px; font-size:.75rem; }
+.public-turn-cue { position:fixed; z-index:25; top:max(60px,env(safe-area-inset-top)); left:50%; transform:translateX(-50%); width:max-content; max-width:calc(100% - 24px); border-radius:24px; background:#142f28ed; color:#fff0c7; pointer-events:none; text-align:center; font-size:.8125rem; box-shadow:0 5px 16px #10271d33; }
+.public-turn-cue:not(:empty) { padding:10px 18px; border:1px solid #c0a56e; }
+.charleston-direction { display:grid; justify-items:center; gap:8px; margin:8px auto 18px; color:#f2dfaf; text-align:center; padding-inline:16px; }
+.charleston-direction > span { display:grid; place-items:center; width:48px; height:48px; border:1px solid #bcaa76; border-radius:50%; font-size:1.8rem; }
+.charleston-direction strong { font:400 1rem Georgia,serif; }
+.charleston-direction small { color:#ccd9c6; font-size:.75rem; }
+.shared-table-page.unified-game.is-charleston .table-surface { flex:0 0 auto; min-height:0; }
+.review-next-step { display:flex; flex-wrap:wrap; gap:12px; max-width:900px; margin:20px auto; }
+.review-next-step p { flex-basis:100%; margin:0 0 8px; line-height:1.6; }
+.review-details { max-width:1000px; margin:24px auto; }
+.review-details > summary { display:flex; align-items:center; min-height:44px; cursor:pointer; font-weight:600; }
+.practice-next { display:flex; align-items:center; justify-content:center; min-height:44px; margin:16px 0; color:var(--ink); font-weight:600; }
+.daily-result .practice-next { justify-content:flex-start; }
+/* Routine actions feel tactile; larger existing effects remain for milestones. */
+.move-feedback { display:none; }
+.celebration-call .celebration-effects,.celebration-joker .celebration-effects { display:none; }
+.celebration-call .celebration-card,.celebration-joker .celebration-card { transform:scale(.85); }
+@media(max-width:700px) {
+  .home-hero { grid-template-columns:1fr; gap:28px; padding:24px 16px; }
+  .home-hero h1 { font-size:2.45rem; }
+  .home-hero p:not(.kicker) { margin:12px 0; }
+  .home-play-actions { margin:20px 0 12px; gap:10px; }
+  .home-play-actions > * { width:100%; min-height:48px; }
+  .home-tiles { display:none; }
+  .today-practice,.home-learn { padding:24px 16px; }
+  .today-activities { grid-template-columns:1fr; }
+  .today-activities a { padding:16px; }
+  .hand-goal { padding:8px 10px; gap:2px 6px; }
+  .hand-goal > div { flex-basis:120px; }
+  .hand-goal > .ui-button { font-size:.8125rem; }
+  .hand-goal details { flex-basis:auto; flex-grow:1; }
+  .review-next-step > .ui-button { width:100%; }
+}
+@media(prefers-reduced-motion:reduce) { .home-tiles .hero-tile { transform:none; } }
+
+.replay-notice { margin:0; padding:10px 16px; text-align:center; font-size:.8125rem; color:#e5ddb9; background:#163f32; }
+
+.celebration-opponent-win { align-items:start; padding-top:max(88px,14dvh); }
+.celebration-opponent-win .celebration-card { width:min(88vw,360px); border:1px solid #a1b79b; border-radius:20px; padding:20px; background:#173e34; }
+.celebration-opponent-win h2 { font-size:1.75rem; letter-spacing:normal; text-shadow:none; }
+.celebration-opponent-win .celebration-stars { display:none; }
+
+.is-charleston .charleston-direction { margin-block:0 10px; gap:6px; }
+
+.celebration-opponent-win .celebration-effects { display:none; }

@@ -28,6 +28,8 @@ export interface ProgressSyncResult {
 }
 
 export interface GuestGameSession {
+  soloStyle?: 'practice' | 'table';
+  replayCheckpoint?: GameState;
   version: 1;
   gameNumber: number;
   game: GameState;

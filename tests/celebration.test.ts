@@ -4,7 +4,7 @@ import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { CelebrationLayer, celebrationFor, useCelebration, type CelebrationSource } from '../src/table/celebration';
 const base: CelebrationSource = { id: 'game', sequence: 1, events: [], viewerId: 'me', rack: [{ id: 'j', type: { kind: 'joker' } }], players: [{ id: 'me', name: 'You' }, { id: 'other', name: 'Rose' }] };
-const preferences = vi.hoisted(() => ({ reducedMotion: false }));
+const preferences = vi.hoisted(() => ({ reducedMotion: false, preferences: { sound: 'off' } }));
 vi.mock('../src/accessibility/provider', () => ({ useAccessibility: () => preferences }));
 afterEach(() => { cleanup(); preferences.reducedMotion = false; vi.useRealTimers(); });
 it('rewards an awarded call, not a pending claim, including another player', () => {
@@ -21,7 +21,7 @@ it('only rewards a newly drawn Joker belonging to the viewer', () => {
 });
 it('gives confirmed Mahjong priority and never celebrates a drawn game', () => {
   expect(celebrationFor({ ...base, events: [{ type: 'GAME_COMPLETED', sequence: 2, winnerId: null }] }, 1)).toBeNull();
-  expect(celebrationFor({ ...base, events: [{ type: 'TILE_DRAWN', sequence: 2, playerId: 'me', tileId: 'j' }, { type: 'MAHJONG_DECLARED', sequence: 3, playerId: 'other' }] }, 1)).toMatchObject({ kind: 'mahjong', detail: 'Rose takes the hand. What a finish!' });
+  expect(celebrationFor({ ...base, events: [{ type: 'TILE_DRAWN', sequence: 2, playerId: 'me', tileId: 'j' }, { type: 'MAHJONG_DECLARED', sequence: 3, playerId: 'other' }] }, 1)).toMatchObject({ kind: 'opponent-win', detail: 'See how their hand came together in the reveal.' });
 });
 it('baselines hydration, ignores stale/repeated snapshots, expires and cleans up', () => {
   vi.useFakeTimers();

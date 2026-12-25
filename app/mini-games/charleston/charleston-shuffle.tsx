@@ -1,3 +1,4 @@
+/* eslint-disable @next/next/no-html-link-for-pages -- Native anchors support Sites navigation. */
 'use client';
 
 import { PointerActivationConstraints } from '@dnd-kit/dom';
@@ -22,6 +23,8 @@ import { OrganizeRackButton } from '../../../src/table/organize-rack-button';
 import { ViewCardButton } from '../../../src/table/rack-turn-tools';
 import { TileFace } from '../../../src/table/tile-face';
 import { CardTargetPattern } from '../../../src/table/training-card-line';
+import { charlestonCompleteKey } from '../../../src/persistence/practice-routine';
+import { puzzleDate } from '../../../src/game/puzzle-catalog';
 import { Button } from '../../../src/ui/button';
 import { ChallengeGoal } from './challenge-goal';
 import { CharlestonPassReview } from './charleston-pass-review';
@@ -63,6 +66,10 @@ export function CharlestonShuffle({ practice }: { practice: boolean }) {
   const storageKey = practice ? `charleston-shuffle:${round.seed}` : 'charleston-shuffle:stay-or-switch';
   const [followedId, follow] = useFollowedHand(storageKey, charlestonShuffleCardId);
   const review = stage === 'review';
+  useEffect(() => {
+    if (!review) return;
+    try { localStorage.setItem(charlestonCompleteKey(puzzleDate()), '1'); } catch { /* Optional device progress. */ }
+  }, [review]);
   const revealing = stage === 'reveal';
   const receipt = revealing ? exchanges.at(-1) : undefined;
   const received = receipt?.received ?? noTiles;
@@ -200,6 +207,7 @@ export function CharlestonShuffle({ practice }: { practice: boolean }) {
   const passAnalysis = passReview && <CharlestonPassReview result={passReview} actualFit={finalFit} rack={rack} exchanges={exchanges} />;
 
   return <div className="shuffle-game">
+    {review && <a className="practice-next" href="/daily">Next: Choose a daily discard →</a>}
     <ol className="shuffle-steps" aria-label="Charleston pass progress">
       {charlestonShuffleDirections.map((direction, index) => <li key={direction} aria-current={index === activeStep ? 'step' : undefined}
         data-complete={index < pass ? true : undefined}>

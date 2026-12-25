@@ -1,27 +1,23 @@
 /* eslint-disable @next/next/no-html-link-for-pages -- Native navigation avoids the Sites runtime issue. */
 'use client';
 
-import { DragDropProvider, PointerSensor } from '@dnd-kit/react';
-import { PointerActivationConstraints } from '@dnd-kit/dom';
-import { isSortable } from '@dnd-kit/react/sortable';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createDailyPuzzle, playDailyDiscard, scoreDailyDiscard } from '../../src/game/daily-puzzle';
 import { formatPuzzleDate } from '../../src/game/puzzle-catalog';
 import { readPuzzleRackOrder, readPuzzleResult, savePuzzleRackOrder, savePuzzleResult } from '../../src/game/puzzle-results';
 import { ReferenceCardLine } from '../../src/table/reference-card-line';
 import { TrainingCardLine } from '../../src/table/training-card-line';
-import { SortableRackItem } from '../../src/game/sortable-rack-item';
-import { moveTileId, reorderTileIds, tileLabel } from '../../src/game/tiles';
+import { tileLabel } from '../../src/game/tiles';
 import type { GameState } from '../../src/game/types';
 import { TileFace } from '../../src/table/tile-face';
 import { Button } from '../../src/ui/button';
+import { DiscardChallengeRack } from '../../src/table/discard-challenge-rack';
 import { GameExperience } from '../game-experience';
 import { PuzzleSolveBurst } from './solve-burst';
 
 export function DailyPuzzle({ date, archived = false }: { date: string; archived?: boolean }) {
   const puzzle = useMemo(() => createDailyPuzzle(date), [date]);
   const [rackOrder, setRackOrder] = useState(() => puzzle.rack.map(tile => tile.id));
-  const suppressTileClick = useRef(false);
   const [dragging, setDragging] = useState(false);
   const [ready, setReady] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -77,40 +73,8 @@ export function DailyPuzzle({ date, archived = false }: { date: string; archived
         <div className="daily-target"><span>{puzzle.row ? '2025 Card' : 'Training Card'} · Target hand</span><h2>{puzzle.hand.section === '369' ? '3 · 6 · 9' : puzzle.hand.section}</h2>
           {puzzle.row ? <div className="daily-reference"><ReferenceCardLine hand={puzzle.row} number={puzzle.number} showSuitCues={false} /></div> : <TrainingCardLine hand={puzzle.hand} />}
         </div>
-        <DragDropProvider
-          sensors={defaults => [
-            ...defaults.filter(sensor => sensor !== PointerSensor),
-            PointerSensor.configure({
-              activationConstraints: event => event.pointerType === 'touch'
-                ? [new PointerActivationConstraints.Delay({ value: 200, tolerance: { x: 8, y: 8 } })]
-                : [new PointerActivationConstraints.Distance({ value: 5 })],
-            }),
-          ]}
-          onDragStart={() => { suppressTileClick.current = true; setDragging(true); }}
-          onDragEnd={event => {
-            const source = event.operation.source;
-            if (!event.canceled && source && isSortable(source) && source.index !== source.initialIndex) {
-              updateRackOrder(reorderTileIds(rackOrder, String(source.id), rackOrder[source.index]));
-            }
-            setDragging(false);
-            window.setTimeout(() => { suppressTileClick.current = false; }, 0);
-          }}
-        >
-          <div className="daily-rack" role="group" aria-label="Choose a tile to discard" aria-describedby={result ? undefined : 'daily-rack-help'}>
-            {rackOrder.map((id, index) => {
-              const tile = puzzle.rack.find(tile => tile.id === id)!;
-              const picked = (submitted ?? selected) === tile.id;
-              const disabled = Boolean(result) || !ready;
-              return <SortableRackItem key={tile.id} id={tile.id} index={index} className="daily-tile-slot" disabled={disabled}>
-                {({ handleRef }) => <button type="button" ref={handleRef} data-drag-handle className={`daily-tile${picked ? ' daily-tile-picked' : ''}${result && tile.id === puzzle.answer.id ? ' daily-tile-answer' : ''}`} aria-label={tileLabel(tile)} aria-pressed={picked} disabled={disabled} onKeyDown={event => {
-                  if (!event.altKey || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight')) return;
-                  event.preventDefault();
-                  updateRackOrder(moveTileId(rackOrder, tile.id, event.key === 'ArrowLeft' ? -1 : 1));
-                }} onClick={() => { if (!suppressTileClick.current) setSelected(tile.id); }}><TileFace tile={tile} /></button>}
-              </SortableRackItem>;
-            })}
-          </div>
-        </DragDropProvider>
+        <DiscardChallengeRack rack={puzzle.rack} order={rackOrder} selected={submitted ?? selected} answerId={result ? puzzle.answer.id : undefined}
+          disabled={Boolean(result) || !ready} onSelect={setSelected} onReorder={updateRackOrder} onDragging={setDragging} />
         {!result ? <p id="daily-rack-help" className="daily-rack-help">Hold and drag to rearrange · Alt + arrow keys</p> : null}
         {!result ? <div className="daily-commit"><p>{selected ? `${tileLabel(puzzle.rack.find(tile => tile.id === selected)!)} selected` : 'Tap a tile, then lock in your discard.'}</p><Button disabled={!selected || !ready || dragging} onClick={submit}>Lock in discard</Button></div> : null}
       </section>
@@ -126,7 +90,7 @@ export function DailyPuzzle({ date, archived = false }: { date: string; archived
           <div><span>{result.correct ? 'Your wait' : 'Wait after the stronger discard'}</span><strong>{tileLabel(puzzle.needed)}</strong>{result.jokerCanHelp ? <small>A Joker can fill this spot too.</small> : null}</div>
         </div>
         <Button onClick={() => setGame(playDailyDiscard(puzzle, chosen))}>Play this hand from here <span aria-hidden="true">→</span></Button>
-        <small>Continue with your discard against bots. Your saved practice game stays separate.</small>
+        <small>Continue with your discard against bots. Your saved practice game stays separate.</small><a className="practice-next" href="/daily/table-reading">Next: Read the table →</a>
       </section> : <p className="daily-footnote">A new puzzle every day. No timer, no account needed.</p>}
       <a className="daily-table-reading-link" href="/daily/table-reading"><span><strong>Would you throw it?</strong><small>A new table to read every day.</small></span><span aria-hidden="true">→</span></a>
     </div>
