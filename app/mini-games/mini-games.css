@@ -370,3 +370,5 @@ button.shuffle-tile[aria-disabled="true"]:not(:disabled) { cursor: default; }
 .shuffle-pattern-tools summary { min-height: 44px; padding-block: 11px; font-size: .9rem; font-weight: 750; cursor: pointer; }
 .shuffle-pattern-tools > .ui-button { min-height: 46px; padding-inline: 10px; }
 .shuffle-pattern-tools > [role="status"] { flex-basis: 100%; margin: 0; color: var(--mini-muted-on-felt); font-size: .9rem; }
+
+.journey-mini-link { margin:24px 0; min-height:80px; }

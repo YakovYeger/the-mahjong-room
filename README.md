@@ -20,6 +20,8 @@ npm run build
 
 Start a prepared, three-choice Training Card journey at `/play`, or choose **Play a full hand** on the home screen. New solo hands default to Practice, where bots do not declare Mahjong; Table play retains competitive opponents. Saved hands can be resumed separately from quick challenges. Game preferences include optional tile sounds, presentation speed, large text and reduced motion.
 
+The five-mission skill journey at `/journey` connects quick play to full-hand decisions: choose a direction, protect natural pairs, switch plans, redeem a Joker and read public clues. Progress saves separately on this device; see `docs/SKILL_JOURNEY.md`.
+
 The home routine connects daily discard puzzles, table reading and Charleston Shuffle. Completed full hands can replay the last manual discard in a separate practice copy. See `docs/MOBILE_GAMEPLAY.md` for persistence, validation and release checks.
 
 ```bash

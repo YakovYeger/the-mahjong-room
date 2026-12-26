@@ -70,7 +70,7 @@ export function QuickPlay() {
         <p>{progress.solved ? puzzle.lesson : `That choice keeps ${score?.matching ?? 0} tiles that fit. Look for the tile outside the target, and keep the useful groups.`}</p>
         {!progress.solved ? <Button onClick={() => { setAttempt(null); setSelected(null); heading.current?.focus(); }}>Try again</Button>
           : !done ? <Button onClick={next}>Next challenge →</Button>
-            : <div className="quick-actions"><a className={buttonVariants()} href="/?setup=1">Play a full hand →</a><a className={buttonVariants({ variant: 'outline' })} href="/mini-games">Explore mini-games</a><Button variant="ghost" onClick={() => { persist({ ...initialQuickProgress }); setAttempt(null); setSelected(null); setOrder([]); }}>Play these again</Button></div>}
+            : <div className="quick-actions"><a className={buttonVariants()} href="/journey">Start your skill journey →</a><a className={buttonVariants({ variant: 'outline' })} href="/?setup=1">Play a full hand →</a><a className={buttonVariants({ variant: 'outline' })} href="/mini-games">Explore mini-games</a><Button variant="ghost" onClick={() => { persist({ ...initialQuickProgress }); setAttempt(null); setSelected(null); setOrder([]); }}>Play these again</Button></div>}
       </section>}
       <p className="quick-footnote">No timer. No account. Your saved full hand stays separate.{!storageAvailable ? ' Progress cannot be saved in this browser.' : ''}</p>
     </div>

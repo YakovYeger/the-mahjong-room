@@ -11,6 +11,7 @@ import type { CardId } from '../game/cards';
 import type { SoloPlayStyle } from '../game/bots';
 import type { Tile } from '../game/types';
 import { TileFace } from '../table/tile-face';
+import { JourneyInvite } from './journey-invite';
 import { TodaysPractice } from './todays-practice';
 
 export function Welcome({ saved, completed, gameNumber, ready, rack, onResume, onStart }: {
@@ -32,7 +33,7 @@ export function Welcome({ saved, completed, gameNumber, ready, rack, onResume, o
   };
   const resume = saved && !completed;
   return <main className="welcome mobile-welcome">
-    <nav><span className="brand">The Mahjong Room</span><details className="home-menu"><summary>Menu</summary><div><a href="/mini-games">Mini-games</a><a href="/learn">How to play</a><a href="/rules">Rules</a><a href="/games">Private tables</a><a href="/account">Account</a><a href="/settings">Game preferences</a></div></details></nav>
+    <nav><span className="brand">The Mahjong Room</span><details className="home-menu"><summary>Menu</summary><div><a href="/mini-games">Mini-games</a><a href="/journey">Skill journey</a><a href="/learn">How to play</a><a href="/rules">Rules</a><a href="/games">Private tables</a><a href="/account">Account</a><a href="/settings">Game preferences</a></div></details></nav>
     <section className="home-hero"><div><p className="kicker">Your next good move starts here</p><h1>Find your hand.<br /><em>Feel it come together.</em></h1><p>A few tiles. A clear goal. A little Mahjong confidence with every choice.</p>
       <div className="home-play-actions">{resume ? <Button disabled={!ready} onClick={onResume}>Continue your hand →</Button> : <a className={buttonVariants()} href="/play">Play a quick challenge →</a>}
         {resume && <a className={buttonVariants({ variant: 'outline' })} href="/play">Play a quick challenge</a>}
@@ -40,6 +41,7 @@ export function Welcome({ saved, completed, gameNumber, ready, rack, onResume, o
       </div><small>{resume ? `Game ${gameNumber} · saved on this device` : 'No account. No timer. Start with three small choices.'}</small>
       {saved && completed && <Button variant="ghost" onClick={onResume}>View your last game</Button>}
     </div><div className="home-tiles" aria-hidden="true">{rack.slice(0, 5).map(tile => <span className="hero-tile" key={tile.id}><TileFace tile={tile} /></span>)}</div></section>
+    <JourneyInvite />
     <TodaysPractice />
     <section className="home-learn"><h2>A seat for every stage.</h2><p>Play prepared challenges, practice a full hand with a coach, or take on opponents who are trying to win.</p><a href="/learn">New to the tiles? Learn as you go →</a></section>
     <Dialog open={setup} onOpenChange={open => { if (open) setSetup(true); else closeSetup(); }} className="solo-setup" label="Set up your full hand">

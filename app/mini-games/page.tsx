@@ -35,6 +35,7 @@ export default function MiniGamesPage() {
           <div>{showcaseTiles.map(tile => <span className="shuffle-tile" key={tile.id}><TileFace tile={tile} /></span>)}</div>
         </div>
       </section>
+      <a className="mini-games-card journey-mini-link" href="/journey"><span className="mini-games-card-mark" aria-hidden="true">◇</span><span><strong>Your Mahjong journey</strong><small>Five short missions. Build the instincts for a full hand.</small></span></a>
       <section className="mini-games-dailies" aria-labelledby="mini-games-daily-title">
         <h2 id="mini-games-daily-title">Daily challenges</h2>
         <div className="mini-games-daily-grid">
